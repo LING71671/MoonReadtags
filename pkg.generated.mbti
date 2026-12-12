@@ -44,6 +44,8 @@ pub struct Tag {
   kind : String
   fields : Map[String, String]
 }
+pub fn Tag::source_line(Self) -> Int32?
+pub fn Tag::source_url(Self, String) -> String? raise
 
 // Type aliases
 

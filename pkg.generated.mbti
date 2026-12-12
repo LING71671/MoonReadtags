@@ -15,6 +15,19 @@ pub fn stats(Array[Tag]) -> Report
 // Errors
 
 // Types and methods
+type Counter
+pub fn Counter::Counter() -> Self
+pub fn Counter::add(Self, Tag) -> Unit
+pub fn Counter::report(Self) -> Report
+
+type Filter
+pub fn Filter::Filter(String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String) -> Self
+pub fn Filter::matches(Self, Tag) -> Bool
+
+type Reader
+pub fn Reader::Reader() -> Self
+pub fn Reader::line(Self, StringView) -> Tag? raise
+
 #derive(@json.ToJson)
 pub struct Report {
   definitions : Int32

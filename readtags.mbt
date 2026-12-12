@@ -48,35 +48,55 @@ fn parse_entry(line : StringView, universal : Bool, slash : Bool) -> Tag raise {
 }
 
 ///|
-/// Read sorted or unsorted tags. Keep duplicate names in their original order.
-pub fn parse(text : String) -> Array[Tag] raise {
-  let result : Array[Tag] = []
-  let mut universal = false
-  let mut slash = true
-  let mut first = true
-  let mut i = 0
-  for raw in text.split("\n") {
-    i += 1
-    let raw = if first {
-      raw.strip_prefix("\uFEFF").unwrap_or(raw)
-    } else {
-      raw
-    }
-    first = false
-    let line = raw.trim_end(chars="\r")
+/// A single pass through the index, including producer metadata.
+struct Reader {
+  mut number : Int32
+  mut universal : Bool
+  mut slash : Bool
+}
+
+///|
+pub fn Reader::Reader() -> Reader {
+  { number: 0, universal: false, slash: true, }
+}
+
+///|
+/// Read one physical line without its LF. Metadata applies to following rows.
+pub fn Reader::line(self : Reader, raw : StringView) -> Tag? raise {
+  self.number += 1
+  let raw = if self.number == 1 {
+    raw.strip_prefix("\uFEFF").unwrap_or(raw)
+  } else {
+    raw
+  }
+  let line = raw.trim_end(chars="\r")
+  if line.is_empty() {
+    return None
+  }
+  if line.has_prefix("!_TAG_") {
     if line.has_prefix("!_TAG_OUTPUT_MODE\t") {
-      universal = line.has_prefix("!_TAG_OUTPUT_MODE\tu-ctags\t")
+      self.universal = line.has_prefix("!_TAG_OUTPUT_MODE\tu-ctags\t")
     }
     if line.has_prefix("!_TAG_OUTPUT_FILESEP\t") {
-      slash = line.has_prefix("!_TAG_OUTPUT_FILESEP\tslash\t")
+      self.slash = line.has_prefix("!_TAG_OUTPUT_FILESEP\tslash\t")
     }
-    if line.is_empty() || line.has_prefix("!_TAG_") {
-      continue
+    return None
+  }
+  let tag = parse_entry(line, self.universal, self.slash) catch {
+    err => fail("tags line \{self.number}: \{err}")
+  }
+  Some(tag)
+}
+
+///|
+/// Read sorted or unsorted tags. Keep duplicate names in their original order.
+pub fn parse(text : String) -> Array[Tag] raise {
+  let reader = Reader()
+  let result = []
+  for raw in text.split("\n") {
+    if reader.line(raw) is Some(tag) {
+      result.push(tag)
     }
-    let entry = parse_entry(line, universal, slash) catch {
-      err => fail("tags line \{i}: \{err}")
-    }
-    result.push(entry)
   }
   result
 }

@@ -8,3 +8,5 @@ target/
 .env.*
 __pycache__/
 .DS_Store
+.codex/
+moon-local.ps1

@@ -2,3 +2,5 @@
 .moon/
 .env
 .env.*
+.codex/
+moon-local.ps1

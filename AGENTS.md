@@ -9,6 +9,8 @@ You can browse and install extra skills here:
 
 This module is LING71671/readtags. The GitHub owner is LING71671 and the local Git author name is LING71671. Use the repository-local Git settings and verify the effective identity before committing. Keep application materials under .private/ and keep signing material outside the working tree.
 
+On this workstation, run MoonBit commands through `.\moon-local.ps1` (PowerShell 7) when present. It selects the matching Mooncakes profile and checks the Git and module names. For example, use `.\moon-local.ps1 whoami` and `.\moon-local.ps1 test`. Other checkouts and CI use the standard `moon` CLI. Never switch the global login to work on this module.
+
 ## Project Structure
 
 - MoonBit packages are organized per directory; each directory contains a

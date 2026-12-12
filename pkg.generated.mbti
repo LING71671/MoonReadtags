@@ -8,9 +8,21 @@ import {
 // Values
 pub fn parse(String) -> Array[Tag] raise
 
+pub fn query(Array[Tag], String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String) -> Array[Tag]
+
+pub fn stats(Array[Tag]) -> Report
+
 // Errors
 
 // Types and methods
+#derive(@json.ToJson)
+pub struct Report {
+  definitions : Int32
+  files : Int32
+  symbols : Int32
+  by_kind : Map[String, Int32]
+}
+
 #derive(Eq, @json.ToJson)
 pub struct Tag {
   name : String

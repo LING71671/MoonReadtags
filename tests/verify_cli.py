@@ -38,6 +38,20 @@ if not BINARY.is_file():
     raise SystemExit(f"Build the selected CLI first. Missing file {BINARY}")
 
 
+# Compare the shipped source locations against Ctags, including two private
+# functions with the same name. The demo contains functions and structs only.
+examples = ROOT / "examples"
+sources = ["src/config.c", "src/query.c", "src/url.c", "include/parser.h"]
+generated = process("ctags", "--options=NONE", "--language-force=C", "--kinds-C=fs",
+                    "-n", "--sort=yes", "-f", "-", *sources, cwd=examples).decode()
+positions = sorted((parts[0], parts[1].replace("\\", "/"), int(parts[2].split(";")[0]))
+                   for parts in (line.split("\t") for line in generated.splitlines())
+                   if not parts[0].startswith("!_TAG_"))
+for filename in ("demo.tags", "sorted.tags"):
+    rows = json.loads(run("list", examples / filename))
+    assert sorted((r["name"],r["file"],int(r["address"])) for r in rows) == positions
+    assert all(int(r["fields"]["line"]) == int(r["address"]) for r in rows)
+assert len(positions) == 4
 with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     folder = Path(temp)
     (folder / "one.c").write_text(

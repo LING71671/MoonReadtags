@@ -1,0 +1,6 @@
+!_TAG_FILE_FORMAT	2	/extended format/
+!_TAG_FILE_SORTED	1	/sorted/
+Parser	include/parser.h	6;"	s	line:6	language:C
+parse	src/config.c	5;"	f	line:5	language:C
+parse	src/query.c	9;"	f	line:9	language:C
+parse_url	src/url.c	5;"	f	line:5	language:C

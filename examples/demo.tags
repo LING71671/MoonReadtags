@@ -1,5 +1,6 @@
 !_TAG_FILE_FORMAT	2	/extended format/
-parse	src/config.c	12;"	f	line:12	language:C
+!_TAG_FILE_SORTED	0	/unsorted/
+parse	src/config.c	5;"	f	line:5	language:C
 parse	src/query.c	9;"	f	line:9	language:C
-parse_url	src/url.c	17;"	f	line:17	language:C
-Parser	include/parser.h	7;"	s	line:7	language:C
+parse_url	src/url.c	5;"	f	line:5	language:C
+Parser	include/parser.h	6;"	s	line:6	language:C

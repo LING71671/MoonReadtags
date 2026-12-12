@@ -1,6 +1,7 @@
 import {
   "LING71671/readtags",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/async/stdio",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/io",

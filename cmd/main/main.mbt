@@ -2,9 +2,10 @@
 let usage =
   #|MoonReadtags — query a traditional Universal Ctags index
   #|  list    TAGS [OPTIONS]
-  #|  find    TAGS NAME [--prefix] [--ignore-case] [OPTIONS]
+  #|  find    TAGS NAME [--prefix] [--ignore-case] [--sorted] [OPTIONS]
   #|  stats   TAGS
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl
+  #|--sorted trusts a byte-sorted file header and skips unrelated ranges.
   #|Use --html HTTPS_SOURCE_ROOT instead of JSON to generate an offline index.
   #|Use "-" as TAGS to read stdin. Matching definitions stay in source order.
 

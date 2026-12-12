@@ -5,6 +5,7 @@ priv struct Search {
   limit : Int32?
   jsonl : Bool
   html : String?
+  sorted : (Bytes, Bool)?
 }
 
 ///|
@@ -22,6 +23,7 @@ fn parse_options(
   let mut limit = None
   let mut jsonl = false
   let mut html = None
+  let mut fast = false
   while !opts.is_empty() {
     match opts {
       ["--prefix", .. rest] => {
@@ -38,6 +40,10 @@ fn parse_options(
       }
       ["--file", v, .. rest] => {
         file = Some(v)
+        opts = rest
+      }
+      ["--sorted", .. rest] => {
+        fast = true
         opts = rest
       }
       ["--html", base, .. rest] => {
@@ -63,31 +69,52 @@ fn parse_options(
     fail("offset must be nonnegative and limit must be positive")
   }
   guard !jsonl || html is None else { fail("choose JSONL or HTML output") }
+  guard !fast || (!all && !ignore_case) else {
+    fail("--sorted requires case-sensitive find")
+  }
+  let sorted = if fast { Some((search_key(name), prefix)) } else { None }
   {
     filter: @readtags.Filter(name, prefix~, ignore_case~, kind?, file?),
     offset,
     limit,
     jsonl,
     html,
+    sorted,
   }
 }
 
 ///|
 async fn scan(path : String, search : Search?) -> Unit {
+  let reader = @readtags.Reader()
+  let sorted = match search {
+    Some(options) => options.sorted
+    None => None
+  }
   if path == "-" {
-    consume(@stdio.stdin.text, search)
+    guard sorted is None else { fail("--sorted needs a seekable file") }
+    consume(@stdio.stdin.text, search, reader, sorted)
   } else {
     let input = @fs.open(path, mode=ReadOnly)
     defer input.close()
-    consume(@io.Utf8Reader(input), search)
+    match sorted {
+      Some((key, _)) => {
+        let offset = lower_bound(input, key, reader)
+        consume(@io.Utf8Reader(input.at(offset)), search, reader, sorted)
+      }
+      None => consume(@io.Utf8Reader(input), search, reader, sorted)
+    }
   }
 }
 
 ///|
 /// Validate the tail even after the requested page has filled. JSON arrays are
 /// written only after a clean EOF. JSONL is explicit, bounded streaming output.
-async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
-  let reader = @readtags.Reader()
+async fn consume(
+  input : @io.Utf8Reader,
+  search : Search?,
+  reader : @readtags.Reader,
+  sorted : (Bytes, Bool)?,
+) -> Unit {
   let counts = @readtags.Counter()
   let results = []
   let mut skipped = 0
@@ -97,6 +124,7 @@ async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
   let filter = search.map(options => options.filter)
   let carry = StringBuilder()
   let mut partial = false
+  let mut done = false
   while true {
     let chunk = input.read()
     let text = chunk.unwrap_or("\n")
@@ -110,6 +138,10 @@ async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
         full[:]
       } else {
         lines[i]
+      }
+      if sorted is Some((key, prefix)) && past_matches(line, key, prefix) {
+        done = true
+        break
       }
       guard reader.line(line, filter?) is Some(tag) else { continue }
       match search {
@@ -139,7 +171,7 @@ async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
         }
       }
     }
-    if chunk is None {
+    if done || chunk is None {
       break
     }
     let last = lines[lines.length() - 1]

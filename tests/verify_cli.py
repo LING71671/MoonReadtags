@@ -73,6 +73,24 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     assert hits[0]["fields"]["text"] == long_field and hits[1]["name"] == "last"
     stats = json.loads(run("stats", path))
     assert (stats["definitions"], stats["files"], stats["symbols"]) == (4, 2, 3)
+    # Force several lower-bound seeks, with duplicates straddling block boundaries.
+    records = ["!_TAG_FILE_SORTED\t1\t/sorted/","!_TAG_OUTPUT_MODE\tu-ctags\t/extended/"]
+    records += [f"fn{i//4:06d}\tdir/源{i}.c\t{i+1};\"\tf" for i in range(8800)]
+    path.write_bytes("\r\n".join(records).encode())
+    for name in ("fn000000", "fn001024", "fn002199", "missing", "aa"):
+        hits = json.loads(run("find", path, name, "--sorted"))
+        assert hits == json.loads(run("find", path, name))
+    args = ["find", path, "fn0009", "--prefix", "--offset", "13", "--limit", "37"]
+    assert run(*args) == run(*args, "--sorted")
+    words = sorted(["a", "longerName", "b", "deflate", "deflateInit", "deflateInit2_", "z"]*160)
+    path.write_bytes(("!_TAG_FILE_SORTED\t1\t/sorted/\n" + "\n".join(
+        f"{word}\tsrc/{i}.c\t{i+1}" for i,word in enumerate(words))).encode())
+    for key in ("a","b","deflate","z"):
+        assert run("find", path, key, "--sorted") == run("find", path, key)
+    assert run("find", path, "defl", "--prefix", "--sorted") == run("find", path, "defl", "--prefix")
+    for flag in ("0","2"):
+        path.write_text(f"!_TAG_FILE_SORTED\t{flag}\t/not byte sorted/\nz\tz.c\t1\n", encoding="utf-8")
+        assert run("find", path, "z", "--sorted", fail=True) == ""
     path.write_text("invalid-entry\n", encoding="utf-8")
     assert run("list", path, fail=True) == ""
 print("PASS: Universal Ctags and readtags agree on all four query modes.")

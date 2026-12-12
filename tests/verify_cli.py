@@ -51,6 +51,10 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
         hits = json.loads(run(*args))
         assert [[x["name"], x["file"]] for x in hits] == expected, (query, hits, expected)
         assert all(x["fields"]["line"].isdigit() for x in hits)
+    html = run("find", path, "lookup", "--html", "https://example.test/src")
+    assert html.count("<a href=") == 2 and 'href="https://example.test/src/one.c#L1"' in html
+    assert run("list", path, "--html", "javascript:x", fail=True) == ""
+    assert run("list", path, "--html", ".", "--jsonl", fail=True) == ""
     original = path.read_bytes()
     all_hits = json.loads(run("list", "-", data=original))
     assert json.loads(run("list", path, "--offset", "1", "--limit", "2")) == all_hits[1:3]

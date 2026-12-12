@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn html_index(Array[Tag], String) -> String raise
+
 pub fn parse(String) -> Array[Tag] raise
 
 pub fn query(Array[Tag], String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String) -> Array[Tag]

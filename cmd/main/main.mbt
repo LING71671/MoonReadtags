@@ -5,6 +5,7 @@ let usage =
   #|  find    TAGS NAME [--prefix] [--ignore-case] [OPTIONS]
   #|  stats   TAGS
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl
+  #|Use --html HTTPS_SOURCE_ROOT instead of JSON to generate an offline index.
   #|Use "-" as TAGS to read stdin. Matching definitions stay in source order.
 
 ///|

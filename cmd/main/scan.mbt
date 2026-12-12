@@ -4,6 +4,7 @@ priv struct Search {
   offset : Int32
   limit : Int32?
   jsonl : Bool
+  html : String?
 }
 
 ///|
@@ -20,6 +21,7 @@ fn parse_options(
   let mut offset = 0
   let mut limit = None
   let mut jsonl = false
+  let mut html = None
   while !opts.is_empty() {
     match opts {
       ["--prefix", .. rest] => {
@@ -36,6 +38,10 @@ fn parse_options(
       }
       ["--file", v, .. rest] => {
         file = Some(v)
+        opts = rest
+      }
+      ["--html", base, .. rest] => {
+        html = Some(base)
         opts = rest
       }
       ["--jsonl", .. rest] => {
@@ -56,11 +62,13 @@ fn parse_options(
   guard offset >= 0 && limit.unwrap_or(1) > 0 else {
     fail("offset must be nonnegative and limit must be positive")
   }
+  guard !jsonl || html is None else { fail("choose JSONL or HTML output") }
   {
     filter: @readtags.Filter(name, prefix~, ignore_case~, kind?, file?),
     offset,
     limit,
     jsonl,
+    html,
   }
 }
 
@@ -146,6 +154,10 @@ async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
       if size > 0 {
         @stdio.stdout.text.write(block.to_string())
       }
-    Some(_) => println(ToJson::to_json(results).stringify(indent=2))
+    Some(options) =>
+      match options.html {
+        Some(base) => println(@readtags.html_index(results, base))
+        None => println(ToJson::to_json(results).stringify(indent=2))
+      }
   }
 }

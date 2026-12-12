@@ -168,6 +168,10 @@ async fn consume(
             results.push(tag)
           }
           written += 1
+          if sorted is Some(_) && options.limit is Some(n) && written == n {
+            done = true
+            break
+          }
         }
       }
     }

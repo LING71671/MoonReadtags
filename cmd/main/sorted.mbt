@@ -11,7 +11,12 @@ async fn lower_bound(
   let mut sorted = false
   let mut lo = 0L
   while stream.read_until(b"\n", include_delimiter=true) is Some(line) {
-    let text = @utf8.decode(line).trim_end(chars="\r\n")
+    let raw = @utf8.decode(line).trim_end(chars="\r\n")
+    let text = if lo == 0L {
+      raw.strip_prefix("\uFEFF").unwrap_or(raw)
+    } else {
+      raw
+    }
     if !text.has_prefix("!_TAG_") && !text.is_empty() {
       break
     }

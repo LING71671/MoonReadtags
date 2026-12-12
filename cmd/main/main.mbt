@@ -6,7 +6,7 @@ let usage =
   #|  stats   TAGS
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl
   #|--sorted trusts a byte-sorted file header and skips unrelated ranges.
-  #|Use --html HTTPS_SOURCE_ROOT instead of JSON to generate an offline index.
+  #|--html ROOT generates a searchable index. ROOT is an HTTPS source root or . for relative links.
   #|Use "-" as TAGS to read stdin. Matching definitions stay in source order.
 
 ///|

@@ -1,13 +1,22 @@
 """Run the built MoonBit CLI against independent data and reference tools."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / "_build/wasm/debug/build/cmd/main/main.wasm"
+arguments = argparse.ArgumentParser(description=__doc__)
+arguments.add_argument("--binary", type=Path, help="test this native executable instead of the Wasm build")
+options = arguments.parse_args()
+if options.binary:
+    BINARY = options.binary.resolve()
+    CLI = [BINARY]
+else:
+    BINARY = ROOT / "_build/wasm/debug/build/cmd/main/main.wasm"
+    CLI = ["moonrun", BINARY, "--"]
 
 
 def process(*args, cwd=ROOT, data=b"", fail=False):
@@ -22,11 +31,11 @@ def process(*args, cwd=ROOT, data=b"", fail=False):
 
 
 def run(*args, **options):
-    return process("moonrun", BINARY, "--", *args, **options).decode("utf-8")
+    return process(*CLI, *args, **options).decode("utf-8")
 
 
 if not BINARY.is_file():
-    raise SystemExit("Run moon build --target wasm first.")
+    raise SystemExit(f"Build the selected CLI first. Missing file {BINARY}")
 
 
 with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
@@ -88,6 +97,8 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     for key in ("a","b","deflate","z"):
         assert run("find", path, key, "--sorted") == run("find", path, key)
     assert run("find", path, "defl", "--prefix", "--sorted") == run("find", path, "defl", "--prefix")
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+    assert run("find", path, "defl", "--prefix", "--limit", "2","--sorted") == run("find", path, "defl", "--prefix", "--limit", "2")
     for flag in ("0","2"):
         path.write_text(f"!_TAG_FILE_SORTED\t{flag}\t/not byte sorted/\nz\tz.c\t1\n", encoding="utf-8")
         assert run("find", path, "z", "--sorted", fail=True) == ""

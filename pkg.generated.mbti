@@ -26,7 +26,7 @@ pub fn Filter::matches(Self, Tag) -> Bool
 
 type Reader
 pub fn Reader::Reader() -> Self
-pub fn Reader::line(Self, StringView) -> Tag? raise
+pub fn Reader::line(Self, StringView, filter? : Filter) -> Tag? raise
 
 #derive(@json.ToJson)
 pub struct Report {

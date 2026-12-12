@@ -10,41 +10,72 @@ pub struct Tag {
 }
 
 ///|
-fn parse_entry(line : StringView, universal : Bool, slash : Bool) -> Tag raise {
-  let parts = line.split("\t").to_array()
-  guard parts.length() >= 3 && !parts[0].is_empty() && !parts[1].is_empty() else {
+fn parse_entry(
+  line : StringView,
+  universal : Bool,
+  slash : Bool,
+  filter : Filter?,
+) -> Tag? raise {
+  let pieces = line.split("\t")
+  guard pieces.next() is Some(name) &&
+    !name.is_empty() &&
+    pieces.next() is Some(path) &&
+    !path.is_empty() &&
+    pieces.next() is Some(raw) else {
     fail("expected nonempty name, file and address separated by tabs")
   }
-  let address = parts[2].strip_suffix(";\"").unwrap_or(parts[2])
+  let address = raw.strip_suffix(";\"").unwrap_or(raw)
   guard !address.is_empty() else { fail("missing tag address") }
-  let mut kind = ""
-  let fields : Map[String, String] = Map([])
-  for part in parts[3:] {
+  // Compare views before allocating the full tag. Escapes still need validation,
+  // even in records excluded by the query.
+  let name = if universal && name.contains("\\") {
+    decode_field(name, true)[:]
+  } else {
+    name
+  }
+  let path = if universal && slash && path.contains("\\") {
+    decode_field(path, true)[:]
+  } else {
+    path
+  }
+  let keep = match filter {
+    None => true
+    Some(f) => f.accepts(name, path)
+  }
+  let mut kind : StringView = ""
+  let fields : Map[String, String]? = if keep { Some(Map([])) } else { None }
+  for part in pieces {
     if part.is_empty() {
       continue
     }
     match part.split_once(":") {
       Some((key, value)) =>
         if key == "kind" {
-          kind = value.to_owned()
-        } else {
-          fields[key.to_owned()] = decode_field(value, universal)
+          kind = value
+        } else if fields is Some(map) {
+          map[key.to_owned()] = decode_field(value, universal)
+        } else if universal && value.contains("\\") {
+          ignore(decode_field(value, true))
         }
       None =>
         if kind.is_empty() {
-          kind = part.to_owned()
+          kind = part
         } else {
           fail("unexpected field without a key")
         }
     }
   }
-  {
-    name: decode_field(parts[0], universal),
-    file: decode_field(parts[1], universal && slash),
-    address: address.to_owned(),
-    kind,
-    fields,
+  guard fields is Some(extras) else { return None }
+  if filter is Some(f) && f.kind is Some(k) && kind != k[:] {
+    return None
   }
+  Some({
+    name: name.to_owned(),
+    file: path.to_owned(),
+    address: address.to_owned(),
+    kind: kind.to_owned(),
+    fields: extras,
+  })
 }
 
 ///|
@@ -62,7 +93,11 @@ pub fn Reader::Reader() -> Reader {
 
 ///|
 /// Read one physical line without its LF. Metadata applies to following rows.
-pub fn Reader::line(self : Reader, raw : StringView) -> Tag? raise {
+pub fn Reader::line(
+  self : Reader,
+  raw : StringView,
+  filter? : Filter,
+) -> Tag? raise {
   self.number += 1
   let raw = if self.number == 1 {
     raw.strip_prefix("\uFEFF").unwrap_or(raw)
@@ -82,10 +117,10 @@ pub fn Reader::line(self : Reader, raw : StringView) -> Tag? raise {
     }
     return None
   }
-  let tag = parse_entry(line, self.universal, self.slash) catch {
+  let tag = parse_entry(line, self.universal, self.slash, filter) catch {
     err => fail("tags line \{self.number}: \{err}")
   }
-  Some(tag)
+  tag
 }
 
 ///|

@@ -63,6 +63,10 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     records = original * 64
     rows = [json.loads(x) for x in run("list", "-", "--jsonl", data=records).splitlines()]
     assert rows == all_hits*64
+    long_field = "λ🎵" * 90000
+    big_index = ("one\tok.c\t1;\"\tf\ttext:" + long_field + "\r\nlast\tok.c\t2;\"\tf").encode()
+    hits = json.loads(run("list", "-", data=big_index))
+    assert hits[0]["fields"]["text"] == long_field and hits[1]["name"] == "last"
     stats = json.loads(run("stats", path))
     assert (stats["definitions"], stats["files"], stats["symbols"]) == (4, 2, 3)
     path.write_text("invalid-entry\n", encoding="utf-8")

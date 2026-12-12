@@ -29,3 +29,48 @@ test "report is independent of subsequent additions and preserves duplicates" {
   assert_eq(counter.report().symbols, 1)
   assert_eq(counter.report().files, 2)
 }
+
+///|
+test "skipping nonmatches cannot conceal any malformed line" {
+  let reader = @readtags.Reader()
+  let filter = @readtags.Filter("main")
+  ignore(reader.line("!_TAG_OUTPUT_MODE\tu-ctags\t/extended/"))
+  assert_true(reader.line("absent\ts.c\t1\tf", filter~) is None)
+  assert_true(reader.line("main\ts.c\t3\tf", filter~) is Some(_))
+  for
+    input in [
+      "absent\tbad", "absent\t\\xzz\t1", "absent\ts.c\t1\tf\textra:\\xzz", "absent\tf\t1\tf\tv",
+    ] {
+    assert_true((Some(reader.line(input, filter~)) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "case-insensitive escaped prefix filters agree with materialized queries" {
+  let input = "!_TAG_OUTPUT_MODE\tu-ctags\t/mode/\r\n\\x41bc\tfile.c\t1\tf\nabc\tother.c\t4\tf\nAbc\tfile.c\t5\tv"
+  let all = @readtags.parse(input)
+  let expected = @readtags.query(
+    all,
+    "ab",
+    prefix=true,
+    ignore_case=true,
+    kind="f",
+    file="file.c",
+  )
+  let filter = @readtags.Filter(
+    "ab",
+    prefix=true,
+    ignore_case=true,
+    kind="f",
+    file="file.c",
+  )
+  let reader = @readtags.Reader()
+  let selected = []
+  for raw in input.split("\n") {
+    if reader.line(raw, filter~) is Some(t) {
+      selected.push(t)
+    }
+  }
+  assert_eq(selected.length(), 1)
+  assert_true(selected == expected)
+}

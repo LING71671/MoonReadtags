@@ -21,19 +21,28 @@ pub fn Filter::Filter(
 }
 
 ///|
+fn Filter::accepts(self : Filter, name : StringView, file : StringView) -> Bool {
+  if self.file is Some(path) && file != path[:] {
+    return false
+  }
+  let symbol = if self.ignore_case {
+    name.to_owned().to_lower()[:]
+  } else {
+    name
+  }
+  if self.prefix {
+    symbol.has_prefix(self.needle)
+  } else {
+    symbol == self.needle[:]
+  }
+}
+
+///|
 pub fn Filter::matches(self : Filter, tag : Tag) -> Bool {
   if self.kind is Some(k) && tag.kind != k {
     return false
   }
-  if self.file is Some(path) && tag.file != path {
-    return false
-  }
-  let symbol = if self.ignore_case { tag.name.to_lower() } else { tag.name }
-  if self.prefix {
-    symbol.has_prefix(self.needle)
-  } else {
-    symbol == self.needle
-  }
+  self.accepts(tag.name, tag.file)
 }
 
 ///|

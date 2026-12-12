@@ -86,36 +86,58 @@ async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
   let mut written = 0
   let block = StringBuilder()
   let mut size = 0
-  while input.read_line() is Some(line) {
-    guard reader.line(line) is Some(tag) else { continue }
-    match search {
-      None => counts.add(tag)
-      Some(options) => {
-        if options.limit is Some(limit) && written >= limit {
-          continue
-        }
-        if !options.filter.matches(tag) {
-          continue
-        }
-        if skipped < options.offset {
-          skipped += 1
-          continue
-        }
-        if options.jsonl {
-          let encoded = ToJson::to_json(tag).stringify()
-          block.write_string(encoded)
-          size += encoded.length() + 1
-          block.write_char('\n')
-          if size >= 16384 {
-            @stdio.stdout.text.write(block.to_string())
-            block.reset()
-            size = 0
-          }
-        } else {
-          results.push(tag)
-        }
-        written += 1
+  let filter = search.map(options => options.filter)
+  let carry = StringBuilder()
+  let mut partial = false
+  while true {
+    let chunk = input.read()
+    let text = chunk.unwrap_or("\n")
+    let lines = text.split("\n").to_array()
+    for i in 0..<(lines.length() - 1) {
+      let line = if partial {
+        carry.write_string(lines[i].to_owned())
+        let full = carry.to_string()
+        carry.reset()
+        partial = false
+        full[:]
+      } else {
+        lines[i]
       }
+      guard reader.line(line, filter?) is Some(tag) else { continue }
+      match search {
+        None => counts.add(tag)
+        Some(options) => {
+          if options.limit is Some(limit) && written >= limit {
+            continue
+          }
+          if skipped < options.offset {
+            skipped += 1
+            continue
+          }
+          if options.jsonl {
+            let encoded = ToJson::to_json(tag).stringify()
+            block.write_string(encoded)
+            size += encoded.length() + 1
+            block.write_char('\n')
+            if size >= 16384 {
+              @stdio.stdout.text.write(block.to_string())
+              block.reset()
+              size = 0
+            }
+          } else {
+            results.push(tag)
+          }
+          written += 1
+        }
+      }
+    }
+    if chunk is None {
+      break
+    }
+    let last = lines[lines.length() - 1]
+    if !last.is_empty() {
+      carry.write_string(last.to_owned())
+      partial = true
     }
   }
   match search {

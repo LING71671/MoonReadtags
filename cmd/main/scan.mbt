@@ -1,0 +1,129 @@
+///|
+priv struct Search {
+  filter : @readtags.Filter
+  offset : Int32
+  limit : Int32?
+  jsonl : Bool
+}
+
+///|
+fn parse_options(
+  name : String,
+  all : Bool,
+  options : ArrayView[String],
+) -> Search raise {
+  let mut opts = options
+  let mut prefix = all
+  let mut ignore_case = false
+  let mut kind = None
+  let mut file = None
+  let mut offset = 0
+  let mut limit = None
+  let mut jsonl = false
+  while !opts.is_empty() {
+    match opts {
+      ["--prefix", .. rest] => {
+        prefix = true
+        opts = rest
+      }
+      ["--ignore-case", .. rest] => {
+        ignore_case = true
+        opts = rest
+      }
+      ["--kind", v, .. rest] => {
+        kind = Some(v)
+        opts = rest
+      }
+      ["--file", v, .. rest] => {
+        file = Some(v)
+        opts = rest
+      }
+      ["--jsonl", .. rest] => {
+        jsonl = true
+        opts = rest
+      }
+      ["--offset", v, .. rest] => {
+        offset = @string.parse_int(v)
+        opts = rest
+      }
+      ["--limit", v, .. rest] => {
+        limit = Some(@string.parse_int(v))
+        opts = rest
+      }
+      _ => fail("invalid or incomplete option: \{opts[0]}")
+    }
+  }
+  guard offset >= 0 && limit.unwrap_or(1) > 0 else {
+    fail("offset must be nonnegative and limit must be positive")
+  }
+  {
+    filter: @readtags.Filter(name, prefix~, ignore_case~, kind?, file?),
+    offset,
+    limit,
+    jsonl,
+  }
+}
+
+///|
+async fn scan(path : String, search : Search?) -> Unit {
+  if path == "-" {
+    consume(@stdio.stdin.text, search)
+  } else {
+    let input = @fs.open(path, mode=ReadOnly)
+    defer input.close()
+    consume(@io.Utf8Reader(input), search)
+  }
+}
+
+///|
+/// Validate the tail even after the requested page has filled. JSON arrays are
+/// written only after a clean EOF. JSONL is explicit, bounded streaming output.
+async fn consume(input : @io.Utf8Reader, search : Search?) -> Unit {
+  let reader = @readtags.Reader()
+  let counts = @readtags.Counter()
+  let results = []
+  let mut skipped = 0
+  let mut written = 0
+  let block = StringBuilder()
+  let mut size = 0
+  while input.read_line() is Some(line) {
+    guard reader.line(line) is Some(tag) else { continue }
+    match search {
+      None => counts.add(tag)
+      Some(options) => {
+        if options.limit is Some(limit) && written >= limit {
+          continue
+        }
+        if !options.filter.matches(tag) {
+          continue
+        }
+        if skipped < options.offset {
+          skipped += 1
+          continue
+        }
+        if options.jsonl {
+          let encoded = ToJson::to_json(tag).stringify()
+          block.write_string(encoded)
+          size += encoded.length() + 1
+          block.write_char('\n')
+          if size >= 16384 {
+            @stdio.stdout.text.write(block.to_string())
+            block.reset()
+            size = 0
+          }
+        } else {
+          results.push(tag)
+        }
+        written += 1
+      }
+    }
+  }
+  match search {
+    None => println(ToJson::to_json(counts.report()).stringify(indent=2))
+    Some(options) if options.jsonl =>
+      if size > 0 {
+        @stdio.stdout.text.write(block.to_string())
+      }
+    Some(_) => println(ToJson::to_json(results).stringify(indent=2))
+  }
+}

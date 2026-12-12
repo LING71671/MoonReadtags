@@ -51,6 +51,18 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
         hits = json.loads(run(*args))
         assert [[x["name"], x["file"]] for x in hits] == expected, (query, hits, expected)
         assert all(x["fields"]["line"].isdigit() for x in hits)
+    original = path.read_bytes()
+    all_hits = json.loads(run("list", "-", data=original))
+    assert json.loads(run("list", path, "--offset", "1", "--limit", "2")) == all_hits[1:3]
+    exact = [t for t in all_hits if t["name"] == "lookup"]
+    lines = run("find", "-", "lookup", "--jsonl", data=original).splitlines()
+    assert [json.loads(line) for line in lines] == exact
+    assert json.loads(run("find", path, "lookup", "--offset", "1")) == exact[1:]
+    assert run("list", "-", "--limit", "1", data=original+b"bad\n", fail=True) == ""
+    assert run("list", path, "--limit", "0", fail=True) == ""
+    records = original * 64
+    rows = [json.loads(x) for x in run("list", "-", "--jsonl", data=records).splitlines()]
+    assert rows == all_hits*64
     stats = json.loads(run("stats", path))
     assert (stats["definitions"], stats["files"], stats["symbols"]) == (4, 2, 3)
     path.write_text("invalid-entry\n", encoding="utf-8")

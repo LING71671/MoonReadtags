@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "LING71671/readtags"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse(String) -> Array[Tag] raise
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.ToJson)
+pub struct Tag {
+  name : String
+  file : String
+  address : String
+  kind : String
+  fields : Map[String, String]
+}
+
+// Type aliases
+
+// Traits

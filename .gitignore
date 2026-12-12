@@ -1,0 +1,10 @@
+_build/
+target/
+.mooncakes/
+.moonagent/
+.moon/
+.private/
+.env
+.env.*
+__pycache__/
+.DS_Store

@@ -1,0 +1,4 @@
+.private/
+.moon/
+.env
+.env.*

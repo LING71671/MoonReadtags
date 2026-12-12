@@ -1,0 +1,18 @@
+///|
+test "preserve duplicate symbols and extension fields" {
+  let input = "!_TAG_FILE_FORMAT\t2\t/format/\r\nrun\tsrc/a.c\t42;\"\tf\tline:42\tsignature:(int x)\r\nrun\tb.c\t/^int run();$/;\"\tkind:function\n"
+  let tags = @readtags.parse(input)
+  assert_eq(tags.length(), 2)
+  assert_eq(tags[0].file, "src/a.c")
+  assert_eq(tags[0].fields.get("line"), Some("42"))
+  assert_eq(tags[1].kind, "function")
+  assert_eq(tags[1].address, "/^int run();$/")
+}
+
+///|
+test "invalid records fail instead of producing broken links" {
+  assert_true((Some(@readtags.parse("foo\tbad")) catch { _ => None }) is None)
+  assert_true(
+    (Some(@readtags.parse("name\tfile\t")) catch { _ => None }) is None,
+  )
+}

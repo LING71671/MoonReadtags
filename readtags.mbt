@@ -10,21 +10,40 @@ pub struct Tag {
 }
 
 ///|
+/// Ctags keeps literal tabs in search patterns. A backslash quotes the next
+/// character, including a delimiter or another backslash.
+const EX_PATTERN = re"(/([^/\\]|\\.)*/|\?([^?\\]|\\.)*\?)"
+
+///|
+fn split_address(text : StringView) -> (StringView, StringView) {
+  lexmatch text {
+    (
+      re"^" +
+      ((re"([0-9]+;)?" + EX_PATTERN) as address) +
+      re"(;\")?(\t|$)",
+      after=fields,
+    ) => (address, fields)
+    _ => {
+      let (raw, fields) = text.split_once("\t").unwrap_or((text, ""))
+      (raw.strip_suffix(";\"").unwrap_or(raw), fields)
+    }
+  }
+}
+
+///|
 fn parse_entry(
   line : StringView,
   universal : Bool,
   slash : Bool,
   filter : Filter?,
 ) -> Tag? raise {
-  let pieces = line.split("\t")
-  guard pieces.next() is Some(name) &&
+  guard line.split_once("\t") is Some((name, rest)) &&
     !name.is_empty() &&
-    pieces.next() is Some(path) &&
-    !path.is_empty() &&
-    pieces.next() is Some(raw) else {
+    rest.split_once("\t") is Some((path, tail)) &&
+    !path.is_empty() else {
     fail("expected nonempty name, file and address separated by tabs")
   }
-  let address = raw.strip_suffix(";\"").unwrap_or(raw)
+  let (address, extensions) = split_address(tail)
   guard !address.is_empty() else { fail("missing tag address") }
   // Compare views before allocating the full tag. Escapes still need validation,
   // even in records excluded by the query.
@@ -44,7 +63,7 @@ fn parse_entry(
   }
   let mut kind : StringView = ""
   let fields : Map[String, String]? = if keep { Some(Map([])) } else { None }
-  for part in pieces {
+  for part in extensions.split("\t") {
     if part.is_empty() {
       continue
     }

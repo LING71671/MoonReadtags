@@ -16,3 +16,22 @@ test "invalid records fail instead of producing broken links" {
     (Some(@readtags.parse("name\tfile\t")) catch { _ => None }) is None,
   )
 }
+
+///|
+test "literal tabs in Ex patterns stay inside the address" {
+  for
+    address in [
+      "/^static\tint\tlookup(void)$/", "?^a\\?\t中🎵\tb$?", "12;/^return a \\/\tb;\"\tmore$/",
+      "7;?^name\tvalue\\\\?",
+    ] {
+    let row = "lookup\tone.c\t\{address};\"\tf\tline:12\tfile:"
+    let tag = @readtags.parse(row)[0]
+    assert_eq(tag.address, address)
+    assert_eq(tag.kind, "f")
+    assert_eq(tag.fields["line"], "12")
+    assert_eq(tag.fields["file"], "")
+    let legacy = @readtags.parse("lookup\tone.c\t\{address}")[0]
+    assert_eq(legacy.address, address)
+    assert_eq(legacy.kind, "")
+  }
+}

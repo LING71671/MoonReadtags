@@ -55,14 +55,14 @@ assert len(positions) == 4
 with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     folder = Path(temp)
     (folder / "one.c").write_text(
-        "static int lookup(int x) { return x; }\n"
+        "static\tint\tlookup(int x) { return x; }\n"
         "int lookup_all(void) { return lookup(1); }\n", encoding="utf-8")
     (folder / "two.c").write_text(
         "static int lookup(void) { return 2; }\n"
         "int answer(void) { return lookup(); }\n", encoding="utf-8")
     path = folder / "tags"
     process("ctags", "--options=NONE", "--output-format=u-ctags",
-            "--fields=+nK", "--sort=yes", "-f", path, "one.c", "two.c", cwd=folder)
+            "--fields=+nK", "--excmd=pattern", "--sort=yes", "-f", path, "one.c", "two.c", cwd=folder)
     for query in (["-l"], ["lookup"], ["-p", "look"], ["-i", "LOOKUP"]):
         output = process("readtags", "-t", path, *query).decode("utf-8")
         expected = [line.split("\t")[:2] for line in output.splitlines() if line]
@@ -82,6 +82,9 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     all_hits = json.loads(run("list", "-", data=original))
     assert json.loads(run("list", path, "--offset", "1", "--limit", "2")) == all_hits[1:3]
     exact = [t for t in all_hits if t["name"] == "lookup"]
+    tabbed = next(t for t in exact if t["file"] == "one.c")
+    assert tabbed["address"] == "/^static\tint\tlookup(int x) { return x; }$/"
+    assert tabbed["kind"] == "function" and tabbed["fields"]["line"] == "1"
     lines = run("find", "-", "lookup", "--jsonl", data=original).splitlines()
     assert [json.loads(line) for line in lines] == exact
     assert json.loads(run("find", path, "lookup", "--offset", "1")) == exact[1:]

@@ -23,7 +23,8 @@ moon run cmd/main -- list examples/demo.tags --html . > examples/symbols.html
 - 识别 `!_TAG_OUTPUT_MODE` 与 `!_TAG_OUTPUT_FILESEP`，按生产者声明处理扩展转义，同时保留 Windows 路径。地址只作为数据返回，绝不执行 Ex 命令。
 - 默认顺序扫描至文件末尾，检查格式后才写出 JSON 数组或 HTML。结果集占用内存，查大文件时可限制页长。`--jsonl` 分批输出，每行一个对象，遇到后续格式错误时可能已输出前面的记录。`stats` 统计不同名称和路径时需要保留去重集合。
 - `find --sorted` 只适用于带 `!_TAG_FILE_SORTED` 值 `1` 的可定位文件，使用字节顺序二分查找。它信任生成器的排序声明，跳过未访问区域。适合区分大小写的英文标识符和前缀，支持数字与 `_.$:-`。大小写折叠排序、非 ASCII 名称和完整校验请省略此选项。
-- `--html .` 按 HTML 文件所在目录创建相对链接，须把页面放在源码根目录才能打开对应文件。也可传入某个版本的 HTTPS 源码目录，例如 `https://github.com/madler/zlib/blob/v1.3.1`。行号取自 `line` 字段或数字地址。绝对路径和含 `..` 的路径只显示文字。示例链接指向随附的 C 文件，本地浏览器是否定位到行号取决于其对 `#L` 锚点的支持。
+- `--html .` 按 HTML 文件所在目录创建相对链接，须把页面放在源码根目录才能打开对应文件。也可传入某个版本的 HTTPS 源码目录，例如 `https://github.com/madler/zlib/blob/v1.3.1`。绝对路径和含 `..` 的路径只显示文字。示例链接指向随附的 C 文件，本地浏览器是否定位到行号取决于其对 `#L` 锚点的支持。
+- 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。只有搜索模式时，链接指向文件。
 - 输入应是 UTF-8 的传统 tags 文本。JSON Lines 仅作为输出格式，暂不解析 Emacs TAGS。
 
 完整命令帮助可用 `moon run cmd/main -- --help` 查看。无效参数或输入返回非零退出码，错误写入标准错误流。

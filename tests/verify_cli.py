@@ -78,6 +78,15 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     assert html.count("<a href=") == 2 and 'href="https://example.test/src/one.c#L1"' in html
     assert run("list", path, "--html", "javascript:x", fail=True) == ""
     assert run("list", path, "--html", ".", "--jsonl", fail=True) == ""
+    combined = folder / "combined.tags"
+    process("ctags", "--options=NONE", "--excmd=combine", "--fields=-n",
+            "-f", combined, "one.c", cwd=folder)
+    combined_rows = json.loads(run("list", combined))
+    assert len(combined_rows) == 2
+    assert all("line" not in entry["fields"] for entry in combined_rows)
+    combined_html = run("list", combined, "--html", ".")
+    for number in (1, 2):
+        assert f'href="./one.c#L{number}"' in combined_html
     original = path.read_bytes()
     all_hits = json.loads(run("list", "-", data=original))
     assert json.loads(run("list", path, "--offset", "1", "--limit", "2")) == all_hits[1:3]

@@ -1,5 +1,5 @@
 ///|
-fn positive(text : String) -> Int32? {
+fn positive(text : StringView) -> Int32? {
   for c in text {
     if !c.is_ascii_digit() {
       return None
@@ -14,13 +14,17 @@ fn positive(text : String) -> Int32? {
 }
 
 ///|
-/// Prefer the explicit line field, then a numeric Ex address. Never interpret
-/// a regular-expression address as a command or guess a target line.
+/// Prefer the explicit line field, then a numeric address or the line number
+/// in a Ctags --excmd=combine address. Never evaluate the search pattern.
 pub fn Tag::source_line(self : Tag) -> Int32? {
-  if self.fields.get("line") is Some(line) && positive(line) is Some(n) {
+  if self.fields.get("line") is Some(line) && positive(line[:]) is Some(n) {
     return Some(n)
   }
-  positive(self.address)
+  lexmatch self.address[:] {
+    re"^" + (re"[0-9]+" as number) + re";" + EX_PATTERN + re"$" =>
+      positive(number)
+    _ => positive(self.address[:])
+  }
 }
 
 ///|

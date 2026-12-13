@@ -13,6 +13,30 @@ test "links preserve non-ASCII file names and prefer explicit source lines" {
 }
 
 ///|
+test "combined Ex addresses supply a fallback source line" {
+  let tags = @readtags.parse(
+    "foo\tlib.c\t12;/^foo\tbar$/;\"\tf\nbar\tlib.c\t23;?^a\\?b$?;\"\tf\tline:0\nbaz\tlib.c\t34;/^baz$/;\"\tf\tline:45",
+  )
+  assert_eq(tags[0].source_url("."), Some("./lib.c#L12"))
+  assert_eq(tags[1].source_line(), Some(23))
+  assert_eq(tags[2].source_line(), Some(45))
+  assert_eq(tags[0].address, "12;/^foo\tbar$/")
+}
+
+///|
+test "only complete search patterns can follow a combined line number" {
+  for
+    address in [
+      "0;/foo/", "2147483648;/foo/", "-3;/foo/", "12;", "12;print", "12;/foo?", "12;?foo\\?",
+      "12;/foo/extra", "/^12;foo$/",
+    ] {
+    let tag = @readtags.parse("foo\tlib.c\t\{address};\"\tf")[0]
+    assert_eq(tag.source_line(), None)
+    assert_eq(tag.source_url("."), Some("./lib.c"))
+  }
+}
+
+///|
 test "non-project paths stay unlinked" {
   for
     file in [

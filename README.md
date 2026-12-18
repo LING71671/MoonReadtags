@@ -21,6 +21,16 @@ moon run cmd/main -- list examples/demo.tags --html . > examples/symbols.html
 
 最后一条命令创建 `examples/symbols.html`。用浏览器打开，按 `/` 聚焦搜索框，输入 `parse query.c`，将种类选为 `f`。表中应只剩 `src/query.c:9`。在搜索框里按 `Esc` 清空条件。
 
+### 按扩展字段消除歧义
+
+当索引中有多个同名函数时，可以组合语言、行号等扩展字段。下面这条命令只返回 `src/query.c` 中的 `parse`。
+
+```sh
+moon run cmd/main -- find examples/sorted.tags parse --sorted --field language=C --field line=9
+```
+
+`list` 和 `find` 支持重复使用 `--field KEY=VALUE`，每个键只能指定一次。所有条件都须满足，随后才应用分页。值按解码后的文本精确匹配，`--ignore-case` 只影响符号名。缺少字段时不会命中。例如，`--field file=` 只选出带空值 `file:` 标记的文件局部符号，`--file PATH` 则按源文件路径过滤。匹配种类请使用 `--kind`。生成索引时可用 `ctags --fields=+ln` 加入语言和行号。
+
 ## 在 zlib 里查找 deflateInit2_
 
 以下命令从项目根目录开始，需要 Git 和 Universal Ctags。首次下载 [zlib 1.3.1](https://github.com/madler/zlib/tree/v1.3.1) 后即可离线生成索引并检索。若已有该版本的干净源码目录，可跳过下载并替换路径。
@@ -47,7 +57,7 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 - 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。只有搜索模式时，链接指向文件。
 - 输入应是 UTF-8 的传统 tags 文本。JSON Lines 仅作为输出格式，暂不解析 Emacs TAGS。
 
-完整命令帮助可用 `moon run cmd/main -- --help` 查看。无效参数或输入返回非零退出码，错误写入标准错误流。
+完整命令帮助可用 `moon run cmd/main -- help` 查看。无效参数或输入返回非零退出码，错误写入标准错误流。
 
 ## 如何验证
 

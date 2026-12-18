@@ -74,3 +74,27 @@ test "case-insensitive escaped prefix filters agree with materialized queries" {
   assert_eq(selected.length(), 1)
   assert_true(selected == expected)
 }
+
+///|
+test "streaming field filters use decoded values and the last occurrence" {
+  let input = "!_TAG_OUTPUT_MODE\tu-ctags\t/extended/\nmap\ta.c\t1\tf\tnote:a\\tb=c\nmap\tb.c\t2\tf\tnote:a\\tb=c\tnote:changed\nmap\tc.c\t3\tf\tnote:changed\tnote:a\\x09b=c"
+  let fields : Map[String, String] = { "note": "a\tb=c" }
+  let expected = @readtags.query(
+    @readtags.parse(input),
+    "ma",
+    prefix=true,
+    fields~,
+  )
+  assert_eq(expected.map(tag => tag.file), ["a.c", "c.c"])
+  let filter = @readtags.Filter("ma", prefix=true, fields~)
+  let reader = @readtags.Reader()
+  let selected = []
+  for line in input.split("\n") {
+    if reader.line(line, filter~) is Some(tag) {
+      selected.push(tag)
+    }
+  }
+  assert_true(selected == expected)
+  let invalid = "map\td.c\t4\tf\tnote:other\tbad:\\xzz"
+  assert_true((Some(reader.line(invalid, filter~)) catch { _ => None }) is None)
+}

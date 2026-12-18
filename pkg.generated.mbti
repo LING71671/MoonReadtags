@@ -10,7 +10,7 @@ pub fn html_index(Array[Tag], String) -> String raise
 
 pub fn parse(String) -> Array[Tag] raise
 
-pub fn query(Array[Tag], String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String) -> Array[Tag]
+pub fn query(Array[Tag], String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String, fields? : Map[String, String]) -> Array[Tag]
 
 pub fn stats(Array[Tag]) -> Report
 
@@ -23,7 +23,7 @@ pub fn Counter::add(Self, Tag) -> Unit
 pub fn Counter::report(Self) -> Report
 
 type Filter
-pub fn Filter::Filter(String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String) -> Self
+pub fn Filter::Filter(String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String, fields? : Map[String, String]) -> Self
 pub fn Filter::matches(Self, Tag) -> Bool
 
 type Reader

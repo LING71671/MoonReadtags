@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
         "int answer(void) { return lookup(); }\n", encoding="utf-8")
     path = folder / "tags"
     process("ctags", "--options=NONE", "--output-format=u-ctags",
-            "--fields=+nK", "--excmd=pattern", "--sort=yes", "-f", path, "one.c", "two.c", cwd=folder)
+            "--fields=+nKl", "--excmd=pattern", "--sort=yes", "-f", path, "one.c", "two.c", cwd=folder)
     for query in (["-l"], ["lookup"], ["-p", "look"], ["-i", "LOOKUP"]):
         expected = reference(path, *query)
         args = ["list", path] if query == ["-l"] else ["find", path, query[-1]]
@@ -132,6 +132,25 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     all_hits = json.loads(run("list", "-", data=original))
     assert json.loads(run("list", path, "--offset", "1", "--limit", "2")) == all_hits[1:3]
     exact = [t for t in all_hits if t["name"] == "lookup"]
+    # Only the two static functions have an explicit empty file: marker.
+    local = ["--field", "language=C", "--field", "file="]
+    assert len(exact) == 2
+    assert json.loads(run("list", path, *local)) == exact
+    assert json.loads(run("find", path, "loo", "--prefix", "--sorted", *local,
+                          "--offset", "1", "--limit", "1")) == exact[1:]
+    assert json.loads(run("find", path, "LOOKUP", "--ignore-case", "--field", "language=c")) == []
+    lines = run("list", "-", *local, "--jsonl", data=original).splitlines()
+    assert [json.loads(line) for line in lines] == exact
+    assert run("list", path, *local, "--html", ".").count("<a href=") == 2
+    for invalid in ([], ["language"], ["=C"], ["kind=f"], ["line=1", "--field", "line=2"]):
+        assert run("list", path, "--field", *invalid, fail=True) == ""
+    custom = b"x\tx.c\t1\tf\tnote:a=b\nx\ty.c\t2\tf\tnote:a\n"
+    filtered = json.loads(run("list", "-", "--field", "note=a=b", data=custom))
+    assert [row["file"] for row in filtered] == ["x.c"]
+    # Filtering takes place before pagination. A malformed tail still fails the full scan.
+    select = ["list", "-", "--field", "note=a", "--limit", "1"]
+    assert json.loads(run(*select, data=custom))[0]["file"] == "y.c"
+    assert run(*select, data=custom + b"broken\n", fail=True) == ""
     tabbed = next(t for t in exact if t["file"] == "one.c")
     assert tabbed["address"] == "/^static\tint\tlookup(int x) { return x; }$/"
     assert tabbed["kind"] == "function" and tabbed["fields"]["line"] == "1"

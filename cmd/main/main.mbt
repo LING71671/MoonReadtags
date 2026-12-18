@@ -5,6 +5,7 @@ let usage =
   #|  find    TAGS NAME [--prefix] [--ignore-case] [--sorted] [OPTIONS]
   #|  stats   TAGS
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl
+  #|--field KEY=VALUE matches an extension field exactly. Repeat with different keys to require all.
   #|--sorted trusts a byte-sorted file header and skips unrelated ranges.
   #|--html ROOT generates a searchable index. ROOT is an HTTPS source root or . for relative links.
   #|Use "-" as TAGS to read stdin. Matching definitions stay in source order.

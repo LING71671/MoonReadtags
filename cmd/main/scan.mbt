@@ -19,6 +19,7 @@ fn parse_options(
   let mut ignore_case = false
   let mut kind = None
   let mut file = None
+  let fields : Map[String, String] = Map([])
   let mut offset = 0
   let mut limit = None
   let mut jsonl = false
@@ -40,6 +41,18 @@ fn parse_options(
       }
       ["--file", v, .. rest] => {
         file = Some(v)
+        opts = rest
+      }
+      ["--field", v, .. rest] => {
+        guard v.split_once("=") is Some((key, value)) && !key.is_empty() else {
+          fail("--field expects KEY=VALUE")
+        }
+        guard key != "kind" else { fail("use --kind to match the tag kind") }
+        let key = key.to_owned()
+        guard !fields.contains(key) else {
+          fail("duplicate --field key: \{key}")
+        }
+        fields[key] = value.to_owned()
         opts = rest
       }
       ["--sorted", .. rest] => {
@@ -73,8 +86,9 @@ fn parse_options(
     fail("--sorted requires case-sensitive find")
   }
   let sorted = if fast { Some((search_key(name), prefix)) } else { None }
+  let fields = if fields.is_empty() { None } else { Some(fields) }
   {
-    filter: @readtags.Filter(name, prefix~, ignore_case~, kind?, file?),
+    filter: @readtags.Filter(name, prefix~, ignore_case~, kind?, file?, fields?),
     offset,
     limit,
     jsonl,

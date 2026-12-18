@@ -16,3 +16,30 @@ test "filter conjunction retains all definitions" {
   assert_eq(report.symbols, 2)
   assert_eq(report.by_kind["f"], 2)
 }
+
+///|
+test "require all extension fields and distinguish empty values from missing fields" {
+  let tags = @readtags.parse(
+    "Run\ta.c\t1\tf\tlanguage:C\tfile:\nrun\tb.c\t2\tf\tlanguage:C\nRun\tc.cc\t3\tf\tlanguage:C++\tfile:\nRun\td.c\t4\tv\tlanguage:C\tfile:",
+  )
+  let fields : Map[String, String] = { "language": "C", "file": "" }
+  let selected = @readtags.query(
+    tags,
+    "run",
+    ignore_case=true,
+    kind="f",
+    fields~,
+  )
+  assert_eq(selected.length(), 1)
+  assert_eq(selected[0].file, "a.c")
+  let filter = @readtags.Filter("run", ignore_case=true, fields~)
+  fields["language"] = "C++"
+  assert_true(filter.matches(tags[0]))
+  assert_false(filter.matches(tags[1]))
+  assert_false(filter.matches(tags[2]))
+  assert_true(filter.matches(tags[3]))
+  assert_eq(@readtags.query(tags, "Run", fields~)[0].file, "c.cc")
+  assert_true(
+    @readtags.query(tags, "Run", fields={ "language": "c" }).is_empty(),
+  )
+}

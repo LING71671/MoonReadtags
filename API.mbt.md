@@ -10,15 +10,20 @@
 ///|
 test "jump to a definition in the current file" {
   let tags = @readtags.parse(
-    "parse\tsrc/config.c\t5;\"\tf\nparse\tsrc/query.c\t9;\"\tf\n",
+    "parse\tsrc/config.c\t5;\"\tf\tlanguage:C\nparse\tsrc/query.c\t9;\"\tf\tlanguage:C\tfile:\n",
   )
-  let matches = @readtags.query(tags, "parse", file="src/query.c", kind="f")
+  let matches = @readtags.query(tags, "parse", file="src/query.c", kind="f", fields={
+    "language": "C",
+    "file": "",
+  })
   assert_eq(matches.length(), 1)
   assert_eq(matches[0].source_line(), Some(9))
   assert_eq(matches[0].source_url("."), Some("./src/query.c#L9"))
   assert_eq(@readtags.stats(tags).symbols, 1)
 }
 ```
+
+`query` 和 `Filter` 的 `fields` 参数要求所有指定的扩展字段都存在且值完全相同。上面的 `file="src/query.c"` 限定源码路径，`fields` 中的 `"file": ""` 则要求记录带有文件局部符号标记 `file:`。两项条件各自独立。构造 `Filter` 时会复制条件，后续修改原映射不影响已有筛选器。
 
 `source_line()` 优先读取 `fields["line"]` 中有效的正整数，随后尝试数字地址或组合地址。只有搜索模式时返回 `None`。可以把 `address` 原样交给调用方展示，切勿将它作为命令执行。
 

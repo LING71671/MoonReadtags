@@ -6,18 +6,23 @@ struct Filter {
   ignore_case : Bool
   kind : String?
   file : String?
+  fields : Map[String, String]?
 }
 
 ///|
+/// Match the symbol name and optionally require a file, kind and extension
+/// fields. Field values are case-sensitive even when the name is not.
 pub fn Filter::Filter(
   name : String,
   prefix~ : Bool = false,
   ignore_case~ : Bool = false,
   kind? : String,
   file? : String,
+  fields? : Map[String, String],
 ) -> Filter {
   let needle = if ignore_case { name.to_lower() } else { name }
-  { needle, prefix, ignore_case, kind, file, }
+  let fields = fields.map(values => values.copy())
+  { needle, prefix, ignore_case, kind, file, fields, }
 }
 
 ///|
@@ -38,14 +43,33 @@ fn Filter::accepts(self : Filter, name : StringView, file : StringView) -> Bool 
 }
 
 ///|
-pub fn Filter::matches(self : Filter, tag : Tag) -> Bool {
-  if self.kind is Some(k) && tag.kind != k {
+fn Filter::accepts_fields(
+  self : Filter,
+  kind : StringView,
+  fields : Map[String, String],
+) -> Bool {
+  if self.kind is Some(k) && kind != k[:] {
     return false
   }
-  self.accepts(tag.name, tag.file)
+  if self.fields is Some(required) {
+    for key, value in required {
+      // In particular, a file-local marker (file:) differs from an absent key.
+      if fields.get(key) != Some(value) {
+        return false
+      }
+    }
+  }
+  true
 }
 
 ///|
+pub fn Filter::matches(self : Filter, tag : Tag) -> Bool {
+  self.accepts(tag.name, tag.file) && self.accepts_fields(tag.kind, tag.fields)
+}
+
+///|
+/// Select matching definitions in input order. Every requested extension
+/// field must be present and its decoded value must match exactly.
 pub fn query(
   tags : Array[Tag],
   name : String,
@@ -53,8 +77,9 @@ pub fn query(
   ignore_case~ : Bool = false,
   kind? : String,
   file? : String,
+  fields? : Map[String, String],
 ) -> Array[Tag] {
-  let filter = Filter(name, prefix~, ignore_case~, kind?, file?)
+  let filter = Filter(name, prefix~, ignore_case~, kind?, file?, fields?)
   tags.filter(tag => filter.matches(tag))
 }
 

@@ -85,7 +85,7 @@ fn parse_entry(
     }
   }
   guard fields is Some(extras) else { return None }
-  if filter is Some(f) && f.kind is Some(k) && kind != k[:] {
+  if filter is Some(f) && !f.accepts_fields(kind, extras) {
     return None
   }
   Some({

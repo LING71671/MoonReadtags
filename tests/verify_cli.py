@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 arguments = argparse.ArgumentParser(description=__doc__)
 arguments.add_argument("--binary", type=Path, help="test this native executable instead of the Wasm build")
+arguments.add_argument("--zlib", type=Path, metavar="DIR",
+                       help="also check a clean, unpacked zlib 1.3.1 source tree")
 options = arguments.parse_args()
 if options.binary:
     BINARY = options.binary.resolve()
@@ -21,8 +23,7 @@ else:
 
 def process(*args, cwd=ROOT, data=b"", fail=False):
     result = subprocess.run([str(arg) for arg in args], cwd=cwd, input=data,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            timeout=45, check=False)
+                            capture_output=True, timeout=45, check=False)
     if (result.returncode == 0) == fail:
         raise AssertionError((args, result.returncode,
                               result.stderr.decode("utf-8", "replace")[:700],
@@ -34,6 +35,47 @@ def run(*args, **options):
     return process(*CLI, *args, **options).decode("utf-8")
 
 
+def reference(path, *query):
+    output = process("readtags", "-t", path, *query).decode("utf-8")
+    return [line.split("\t")[:2] for line in output.splitlines() if line]
+
+
+def verify_zlib(root):
+    """Read a local checkout without writing generated files into it."""
+    header = root / "zlib.h"
+    if not header.is_file() or '#define ZLIB_VERSION "1.3.1"' not in header.read_text(encoding="utf-8"):
+        raise SystemExit(f"--zlib expects the zlib 1.3.1 source directory: {root}")
+    sources = sorted(p.relative_to(root).as_posix() for p in root.rglob("*.c") if p.is_file())
+    if len(sources) != 41:
+        raise SystemExit(f"Expected 41 C sources in a clean zlib 1.3.1 tree, found {len(sources)}")
+    with tempfile.TemporaryDirectory(prefix="readtags-zlib-") as temp:
+        path = Path(temp) / "zlib.tags"
+        process("ctags", "--options=NONE", "--language-force=C", "--fields=+n",
+                "--sort=yes", "-f", path, *sources, cwd=root)
+        entries = reference(path, "-l")
+        stats = json.loads(run("stats", path))
+        expected = (len(entries), len({file for _, file in entries}), len({name for name, _ in entries}))
+        actual = (stats["definitions"], stats["files"], stats["symbols"])
+        assert actual == expected, (actual, expected)
+        print(f"zlib 1.3.1: {actual[0]} definitions, {actual[1]} files, {actual[2]} unique names")
+        for prefix in ("deflate", "inflate", "gz", "adler", "crc", "zlib"):
+            args = ["find", path, prefix, "--prefix"]
+            scan = json.loads(run(*args))
+            fast = json.loads(run(*args, "--sorted"))
+            assert fast == scan, f"sorted and sequential results differ for {prefix}"
+            names = reference(path, "-p", prefix)
+            assert names and [[r["name"], r["file"]] for r in scan] == names, prefix
+            print(f"  {prefix}: {len(scan)} matches")
+        base = "https://github.com/madler/zlib/blob/v1.3.1"
+        html = run("list", path, "--html", base)
+        assert html.count("<tr><td>") == len(entries)
+        assert f'<td>deflateInit2_</td><td>f</td><td><a href="{base}/deflate.c#L379"' in html
+        assert "deflateInit2_(" in (root / "deflate.c").read_text(encoding="utf-8").splitlines()[378]
+        print("PASS: zlib prefix queries and deflateInit2_ at deflate.c:379.")
+
+
+if not __debug__:
+    raise SystemExit("Run this verification without Python optimization so assertions are enabled.")
 if not BINARY.is_file():
     raise SystemExit(f"Build the selected CLI first. Missing file {BINARY}")
 
@@ -64,8 +106,7 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     process("ctags", "--options=NONE", "--output-format=u-ctags",
             "--fields=+nK", "--excmd=pattern", "--sort=yes", "-f", path, "one.c", "two.c", cwd=folder)
     for query in (["-l"], ["lookup"], ["-p", "look"], ["-i", "LOOKUP"]):
-        output = process("readtags", "-t", path, *query).decode("utf-8")
-        expected = [line.split("\t")[:2] for line in output.splitlines() if line]
+        expected = reference(path, *query)
         args = ["list", path] if query == ["-l"] else ["find", path, query[-1]]
         if "-p" in query:
             args.append("--prefix")
@@ -131,3 +172,5 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     path.write_text("invalid-entry\n", encoding="utf-8")
     assert run("list", path, fail=True) == ""
 print("PASS: Universal Ctags and readtags agree on all four query modes.")
+if options.zlib:
+    verify_zlib(options.zlib.resolve())

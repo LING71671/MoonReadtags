@@ -2,9 +2,11 @@
 
 在大型代码库里查找同名定义时，MoonReadtags 可以直接读取 Universal Ctags 生成的索引，按文件、种类和名称缩小范围。结果可交给编辑器，也能生成一份可离线搜索、带源码链接的 HTML 页面。
 
+模块 `LING71671/readtags` 同时提供命令行工具和 MoonBit 库。[MoonBit 调用示例](API.mbt.md) 展示了如何定位同名函数、逐行筛选补全候选和生成源码链接。三个示例均由 `moon test` 执行。
+
 ## 运行示例
 
-模块 `LING71671/readtags`。已用 MoonBit 1.0.0-rc1 验证 Wasm 与 Windows 原生后端。在项目根目录运行以下命令，输出重定向请使用新路径。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 后，在项目根目录运行以下命令。仓库已附带示例索引，无需安装 Ctags。已用 MoonBit `1.0.0-rc1+3c0520448` 在 Windows 和 Linux 上验证 Wasm 与原生后端。输出重定向请使用新路径。
 
 ```sh
 moon run cmd/main -- find examples/demo.tags parse --file src/query.c
@@ -15,11 +17,29 @@ moon run cmd/main -- list examples/demo.tags --kind f --jsonl
 moon run cmd/main -- list examples/demo.tags --html . > examples/symbols.html
 ```
 
-第一条只返回 `src/query.c` 中名为 `parse` 的函数，地址是 `9`。第二条返回三个函数。统计结果有 4 条定义、4 个文件和 3 个不同的符号。 第四条只读有序索引中的匹配区间。最后一条创建 `examples/symbols.html`。打开后可按 `/` 聚焦搜索框，用空格分隔多个关键词，再按种类筛选。在搜索框里按 `Esc` 清空条件。
+第一条命令只返回 [src/query.c 第 9 行](examples/src/query.c#L9) 的 `parse`。第二条返回三个函数，排除了结构体 `Parser`。统计结果为 4 条定义、4 个文件和 3 个不同的名称。第四条跳过第一条匹配，依次返回 `parse` 和 `parse_url`。
+
+最后一条命令创建 `examples/symbols.html`。用浏览器打开，按 `/` 聚焦搜索框，输入 `parse query.c`，将种类选为 `f`。表中应只剩 `src/query.c:9`。在搜索框里按 `Esc` 清空条件。
+
+## 在 zlib 里查找 deflateInit2_
+
+以下命令从项目根目录开始，需要 Git 和 Universal Ctags。首次下载 [zlib 1.3.1](https://github.com/madler/zlib/tree/v1.3.1) 后即可离线生成索引并检索。若已有该版本的干净源码目录，可跳过下载并替换路径。
+
+```sh
+git clone --depth 1 --branch v1.3.1 https://github.com/madler/zlib.git _build/zlib
+cd _build/zlib
+ctags --options=NONE --languages=C --fields=+n --sort=yes -R -f ../zlib.tags .
+cd ../..
+moon run cmd/main -- stats _build/zlib.tags
+moon run cmd/main -- find _build/zlib.tags deflateInit2_ --sorted
+moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib/blob/v1.3.1 > _build/zlib.html
+```
+
+用 Universal Ctags 6.2.1 递归处理该版本中的 41 个 C 源文件，可得到 1,114 条定义和 904 个不同名称。打开 `_build/zlib.html` 搜索 `deflateInit2_`，函数链接应指向 [deflate.c 第 379 行](https://github.com/madler/zlib/blob/v1.3.1/deflate.c#L379)。页面检索可离线使用，访问 GitHub 源码链接需要联网。Ctags 版本或输入文件范围变化可能影响统计值。
 
 ## 行为与边界
 
-- 读取以制表符分隔的传统 tags 文件。`list`、`find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。 `--offset` 跳过指定数量的匹配记录，`--limit` 限制返回条数，`-` 表示标准输入。
+- 读取以制表符分隔的传统 tags 文件。`list`、`find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。`--offset` 跳过指定数量的匹配记录，`--limit` 限制返回条数，`-` 表示标准输入。
 - 识别 `!_TAG_OUTPUT_MODE` 与 `!_TAG_OUTPUT_FILESEP`，按生产者声明处理扩展转义，同时保留 Windows 路径。地址只作为数据返回，绝不执行 Ex 命令。
 - 默认顺序扫描至文件末尾，检查格式后才写出 JSON 数组或 HTML。结果集占用内存，查大文件时可限制页长。`--jsonl` 分批输出，每行一个对象，遇到后续格式错误时可能已输出前面的记录。`stats` 统计不同名称和路径时需要保留去重集合。
 - `find --sorted` 只适用于带 `!_TAG_FILE_SORTED` 值 `1` 的可定位文件，使用字节顺序二分查找。它信任生成器的排序声明，跳过未访问区域。适合区分大小写的英文标识符和前缀，支持数字与 `_.$:-`。大小写折叠排序、非 ASCII 名称和完整校验请省略此选项。
@@ -31,21 +51,43 @@ moon run cmd/main -- list examples/demo.tags --html . > examples/symbols.html
 
 ## 如何验证
 
+单元测试和文档示例仅需 MoonBit。命令行对照测试还需要 Python 3、Universal Ctags 和随它提供的 `readtags`，三者均需在 PATH 中。若系统使用 `python3` 命令，请替换下文的 `python`。
+
 ```sh
+moon fmt --check
 moon check --deny-warn
 moon test --deny-warn
 moon build --target wasm --deny-warn
 python tests/verify_cli.py
 ```
 
-用 Universal Ctags 生成两个 C 文件的索引，与 `readtags` 比较结果。另有覆盖跨块长字段、UTF-8、CRLF、重复名称、BOM、二分查找与全量扫描一致性的用例。需要 Python 3、`ctags` 和 `readtags`。 验证脚本仅用于测试，日常使用无需 Python。原生环境可另跑 `moon test --target native --deny-warn`。
+脚本为两个临时 C 文件生成索引，将列举、精确匹配、前缀匹配和忽略大小写查询的结果与 `readtags` 对照。另有覆盖跨块长字段、UTF-8、CRLF、重复名称、BOM 和分页的用例。
 
-要对照 Windows 原生可执行文件，可再运行以下两条命令。其他系统使用本机生成的可执行文件路径。
+如已下载上面的 zlib 源码，可再运行以下命令。脚本在临时目录里生成索引，不改动源码。它核对统计和源码链接，并对 `deflate`、`inflate`、`gz`、`adler`、`crc`、`zlib` 六组前缀检查顺序扫描与二分查找的完整结果是否一致，再与 `readtags` 对照名称、文件及顺序。
 
-```powershell
+```sh
+python tests/verify_cli.py --zlib _build/zlib
+```
+
+有原生编译环境时，还可验证 release 可执行文件。若构建输出路径不同，请使用 `moon build` 打印的路径。
+
+```sh
+moon test --target native --deny-warn
 moon build --target native --release --deny-warn
 python tests/verify_cli.py --binary ./_build/native/release/build/cmd/main/main.exe
 ```
+
+[GitHub Actions 工作流](.github/workflows/ci.yml) 在主分支推送和拉取请求时检查格式、警告及生成的接口文件，并在两个后端运行测试和 zlib 对照。也可以手动触发。
+
+## 比较查询耗时
+
+完成上面的原生 release 构建后，运行以下命令。测试只需 Python 标准库，使用临时目录，不依赖 zlib 或 Ctags。
+
+```sh
+python tests/bench_lookup.py --repeat 5
+```
+
+脚本生成 25 万条按名称排序的记录，每个名称有四处定义。三组查询分别返回 4 条同名定义、跳过前 4 条后的 20 条前缀匹配和空结果。每组检查预期地址和两种模式的输出字节。两种模式各预热一次，随后交替运行，报告包含进程启动、读取和输出在内的耗时中位数，单位为毫秒。文件缓存和系统负载会影响结果。顺序扫描还会校验剩余记录，`--sorted` 则依赖正确的排序声明。
 
 ## 参考与许可
 

@@ -35,7 +35,7 @@ moon run cmd/main -- find examples/demo.tags par --prefix --ignore-case --kind f
 {"name":"parse_url","file":"src/url.c","kind":"f","line":5}
 ```
 
-[Neovim 示例](examples/neovim.lua) 只为当前缓冲区注册命令和插入模式按键，无需安装插件。从仓库根目录启动。
+[Neovim 示例](examples/neovim.lua) 使用 Neovim 0.12.2 测试，只为当前缓冲区注册命令和插入模式按键，无需安装插件。从仓库根目录启动。
 
 ```sh
 moon build --target wasm

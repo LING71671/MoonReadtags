@@ -26,6 +26,14 @@ type Filter
 pub fn Filter::Filter(String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String, fields? : Map[String, String]) -> Self
 pub fn Filter::matches(Self, Tag) -> Bool
 
+#derive(Eq, @json.ToJson)
+pub struct Location {
+  name : String
+  file : String
+  kind : String
+  line : Int32?
+}
+
 type Reader
 pub fn Reader::Reader() -> Self
 pub fn Reader::line(Self, StringView, filter? : Filter) -> Tag? raise
@@ -46,6 +54,7 @@ pub struct Tag {
   kind : String
   fields : Map[String, String]
 }
+pub fn Tag::location(Self) -> Location
 pub fn Tag::source_line(Self) -> Int32?
 pub fn Tag::source_url(Self, String) -> String? raise
 

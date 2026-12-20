@@ -14,6 +14,28 @@ fn positive(text : StringView) -> Int32? {
 }
 
 ///|
+/// Compact definition or completion candidate. Lines are one-based and
+/// remain absent when the entry only provides an Ex search pattern.
+#derive(Eq, ToJson)
+pub struct Location {
+  name : String
+  file : String
+  kind : String
+  line : Int32?
+}
+
+///|
+/// Preserve the stored path and resolve the line once for editor clients.
+pub fn Tag::location(self : Tag) -> Location {
+  {
+    name: self.name,
+    file: self.file,
+    kind: self.kind,
+    line: self.source_line(),
+  }
+}
+
+///|
 /// Prefer the explicit line field, then a numeric address or the line number
 /// in a Ctags --excmd=combine address. Never evaluate the search pattern.
 pub fn Tag::source_line(self : Tag) -> Int32? {

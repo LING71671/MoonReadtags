@@ -17,6 +17,9 @@ test "jump to a definition in the current file" {
     "file": "",
   })
   assert_eq(matches.length(), 1)
+  let place = matches[0].location()
+  assert_eq(place.file, "src/query.c")
+  assert_eq(place.line, Some(9))
   assert_eq(matches[0].source_line(), Some(9))
   assert_eq(matches[0].source_url("."), Some("./src/query.c#L9"))
   assert_eq(@readtags.stats(tags).symbols, 1)
@@ -25,7 +28,7 @@ test "jump to a definition in the current file" {
 
 `query` 和 `Filter` 的 `fields` 参数要求所有指定的扩展字段都存在且值完全相同。上面的 `file="src/query.c"` 限定源码路径，`fields` 中的 `"file": ""` 则要求记录带有文件局部符号标记 `file:`。两项条件各自独立。构造 `Filter` 时会复制条件，后续修改原映射不影响已有筛选器。
 
-`source_line()` 优先读取 `fields["line"]` 中有效的正整数，随后尝试数字地址或组合地址。只有搜索模式时返回 `None`。可以把 `address` 原样交给调用方展示，切勿将它作为命令执行。
+`location()` 将一条定义转换为适合编辑器的 `Location`，保留名称、文件、种类和可选行号。`source_line()` 优先读取 `fields["line"]` 中有效的正整数，随后尝试数字地址或组合地址。只有搜索模式时返回 `None`。可以把 `address` 原样交给调用方展示，切勿将它作为命令执行。
 
 ## 边读边筛选补全候选
 

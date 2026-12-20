@@ -21,6 +21,33 @@ moon run cmd/main -- list examples/demo.tags --html . > examples/symbols.html
 
 最后一条命令创建 `examples/symbols.html`。用浏览器打开，按 `/` 聚焦搜索框，输入 `parse query.c`，将种类选为 `f`。表中应只剩 `src/query.c:9`。在搜索框里按 `Esc` 清空条件。
 
+## 在编辑器中跳转和补全
+
+加上 `--locations` 可得到精简的 JSON 记录。名称、文件及类型保持原值，`line` 是从 1 开始的整数。只有搜索模式时省略 `line`，编辑器可继续展示候选。该选项可以与 `--jsonl` 合用。
+
+```sh
+moon run cmd/main -- find examples/demo.tags par --prefix --ignore-case --kind f --locations --jsonl
+```
+
+```jsonl
+{"name":"parse","file":"src/config.c","kind":"f","line":5}
+{"name":"parse","file":"src/query.c","kind":"f","line":9}
+{"name":"parse_url","file":"src/url.c","kind":"f","line":5}
+```
+
+[Neovim 示例](examples/neovim.lua) 只为当前缓冲区注册命令和插入模式按键，无需安装插件。从仓库根目录启动。
+
+```sh
+moon build --target wasm
+nvim -u NONE examples/src/query.c
+```
+
+1. 输入 `:luafile examples/neovim.lua`，再输入 `:ReadtagsDefinition parse`。光标会跳到当前文件第 9 行。省略名称时使用光标下的单词。
+2. 在新行输入 `PaR`，依次按 `Ctrl-X`、`Ctrl-U`。菜单保留两个来自不同文件的 `parse` 和一个 `parse_url`，可用 `Ctrl-N`、`Ctrl-P` 切换。用 `:q!` 退出示例并放弃临时输入。
+3. 要自动验证，在终端运行 `nvim --headless -u NONE -i NONE -n -l tests/verify_neovim.lua`。它检查两个源文件的跳转位置、候选菜单和实际插入的文字。
+
+示例使用随仓库提供的小型索引，同步调用 Wasm 命令行工具。跳转仅在当前文件有唯一、有效的匹配行时执行。完整应用可以异步调用原生程序，或直接复用 MoonBit 库。
+
 ### 按扩展字段消除歧义
 
 当索引中有多个同名函数时，可以组合语言、行号等扩展字段。下面这条命令只返回 `src/query.c` 中的 `parse`。

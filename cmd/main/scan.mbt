@@ -4,6 +4,7 @@ priv struct Search {
   offset : Int32
   limit : Int32?
   jsonl : Bool
+  locations : Bool
   html : String?
   sorted : (Bytes, Bool)?
 }
@@ -23,6 +24,7 @@ fn parse_options(
   let mut offset = 0
   let mut limit = None
   let mut jsonl = false
+  let mut locations = false
   let mut html = None
   let mut fast = false
   while !opts.is_empty() {
@@ -67,6 +69,10 @@ fn parse_options(
         jsonl = true
         opts = rest
       }
+      ["--locations", .. rest] => {
+        locations = true
+        opts = rest
+      }
       ["--offset", v, .. rest] => {
         offset = @string.parse_int(v)
         opts = rest
@@ -82,6 +88,9 @@ fn parse_options(
     fail("offset must be nonnegative and limit must be positive")
   }
   guard !jsonl || html is None else { fail("choose JSONL or HTML output") }
+  guard !locations || html is None else {
+    fail("--locations requires JSON or JSONL output")
+  }
   guard !fast || (!all && !ignore_case) else {
     fail("--sorted requires case-sensitive find")
   }
@@ -92,6 +101,7 @@ fn parse_options(
     offset,
     limit,
     jsonl,
+    locations,
     html,
     sorted,
   }
@@ -131,6 +141,7 @@ async fn consume(
 ) -> Unit {
   let counts = @readtags.Counter()
   let results = []
+  let locations = []
   let mut skipped = 0
   let mut written = 0
   let block = StringBuilder()
@@ -169,7 +180,11 @@ async fn consume(
             continue
           }
           if options.jsonl {
-            let encoded = ToJson::to_json(tag).stringify()
+            let encoded = if options.locations {
+              ToJson::to_json(tag.location()).stringify()
+            } else {
+              ToJson::to_json(tag).stringify()
+            }
             block.write_string(encoded)
             size += encoded.length() + 1
             block.write_char('\n')
@@ -178,6 +193,8 @@ async fn consume(
               block.reset()
               size = 0
             }
+          } else if options.locations {
+            locations.push(tag.location())
           } else {
             results.push(tag)
           }
@@ -204,6 +221,8 @@ async fn consume(
       if size > 0 {
         @stdio.stdout.text.write(block.to_string())
       }
+    Some(options) if options.locations =>
+      println(ToJson::to_json(locations).stringify(indent=2))
     Some(options) =>
       match options.html {
         Some(base) => println(@readtags.html_index(results, base))

@@ -13,6 +13,22 @@ test "links preserve non-ASCII file names and prefer explicit source lines" {
 }
 
 ///|
+test "editor locations preserve duplicate names and never guess a line" {
+  let tags = @readtags.parse(
+    "parse\tsrc/config.c\t5;\"\tf\nparse\tsrc/query.c\t9;/^parse/;\"\tf\nparse\tpat.c\t/^parse/;\"\tf\nparse\tn.c\t11;\"\tf\tline:12",
+  )
+  let locations = tags.map(tag => tag.location())
+  assert_eq(locations.length(), 4)
+  assert_eq(locations[0].line, Some(5))
+  assert_eq(locations[1].name, "parse")
+  assert_eq(locations[1].file, "src/query.c")
+  assert_eq(locations[1].kind, "f")
+  assert_eq(locations[1].line, Some(9))
+  assert_eq(locations[2].line, None)
+  assert_eq(locations[3].line, Some(12))
+}
+
+///|
 test "combined Ex addresses supply a fallback source line" {
   let tags = @readtags.parse(
     "foo\tlib.c\t12;/^foo\tbar$/;\"\tf\nbar\tlib.c\t23;?^a\\?b$?;\"\tf\tline:0\nbaz\tlib.c\t34;/^baz$/;\"\tf\tline:45",

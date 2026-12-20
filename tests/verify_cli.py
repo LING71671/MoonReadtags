@@ -94,6 +94,25 @@ for filename in ("demo.tags", "sorted.tags"):
     assert sorted((r["name"],r["file"],int(r["address"])) for r in rows) == positions
     assert all(int(r["fields"]["line"]) == int(r["address"]) for r in rows)
 assert len(positions) == 4
+locations = ["find", examples / "demo.tags", "par", "--prefix", "--ignore-case",
+             "--kind", "f", "--locations"]
+functions = [
+    {"name": "parse", "file": "src/config.c", "kind": "f", "line": 5},
+    {"name": "parse", "file": "src/query.c", "kind": "f", "line": 9},
+    {"name": "parse_url", "file": "src/url.c", "kind": "f", "line": 5},
+]
+assert json.loads(run(*locations)) == functions
+assert json.loads(run(*locations, "--file", "src/query.c")) == functions[1:2]
+assert json.loads(run(*locations, "--offset", "1", "--limit", "1")) == functions[1:2]
+assert [json.loads(line) for line in run(*locations, "--jsonl").splitlines()] == functions
+assert json.loads(run("find", examples / "sorted.tags", "parse", "--sorted",
+                      "--locations", "--field", "line=9")) == functions[1:2]
+assert run(*locations, "--html", ".", fail=True) == ""
+pattern = b'parse\tone.c\t/^int parse()/;"\tf\n'
+assert json.loads(run("list", "-", "--locations", data=pattern)) == [
+    {"name": "parse", "file": "one.c", "kind": "f"}
+]
+assert run("list", "-", "--locations", data=pattern + b"invalid\n", fail=True) == ""
 with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     folder = Path(temp)
     (folder / "one.c").write_text(

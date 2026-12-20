@@ -4,7 +4,8 @@ let usage =
   #|  list    TAGS [OPTIONS]
   #|  find    TAGS NAME [--prefix] [--ignore-case] [--sorted] [OPTIONS]
   #|  stats   TAGS
-  #|Options: --kind KIND --file PATH --offset N --limit N --jsonl
+  #|Options: --kind KIND --file PATH --offset N --limit N --jsonl --locations
+  #|--locations emits name, file, kind and a one-based line when known.
   #|--field KEY=VALUE matches an extension field exactly. Repeat with different keys to require all.
   #|--sorted trusts a byte-sorted file header and skips unrelated ranges.
   #|--html ROOT generates a searchable index. ROOT is an HTTPS source root or . for relative links.

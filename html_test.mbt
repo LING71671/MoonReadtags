@@ -37,3 +37,12 @@ test "offline source is escaped and only included for matched project paths" {
   assert_false(plain.contains("<template"))
   assert_false(plain.contains("<dialog"))
 }
+
+///|
+test "source line numbers survive native text mode newline translation" {
+  let tags = @readtags.parse("second\tx.c\t2\tv")
+  let page = @readtags.html_index(tags, ".", sources={
+    "x.c": "first\r\nsecond\r\n\r\nfourth\n",
+  })
+  assert_true(page.contains(">first\nsecond\n\nfourth\n</template>"))
+}

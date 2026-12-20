@@ -93,6 +93,9 @@ def verify_embedded_sources():
         assert page.count('<template id="src-') == 1
         assert page.count('data-doc="src-0"') == 2
         assert "&lt;/template&gt;&lt;script&gt;bad()&lt;/script&gt;" in page
+        # HTML parsers fold CRLF but interpret CR CRLF as two separate lines.
+        body = page.split('<template id="src-0">', 1)[1].split("</template>", 1)[0]
+        assert body.splitlines()[1:] == ["int one;"], repr(body)
         assert "<script>bad()" not in page and "other_file" not in page
         assert "<dialog" not in run(*args, "--file", "missing.c", data=index)
         assert run("list", "-", "--embed-sources", root, data=index, fail=True) == ""

@@ -83,8 +83,11 @@ pub fn html_index(
         None => {
           let id = files.length()
           files[path] = id
+          // Native text output on Windows expands LF to CRLF. An existing
+          // CRLF would become CR CRLF and add a line in the HTML parser.
+          let lines = text.replace_all(old="\r\n", new="\n")
           templates.write_string(
-            "<template id=\"src-\{id}\">\{escape_markup(text)}</template>",
+            "<template id=\"src-\{id}\">\{escape_markup(lines)}</template>",
           )
           id
         }

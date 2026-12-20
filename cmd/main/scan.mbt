@@ -6,6 +6,7 @@ priv struct Search {
   jsonl : Bool
   locations : Bool
   html : String?
+  embed : String?
   sorted : (Bytes, Bool)?
 }
 
@@ -26,6 +27,7 @@ fn parse_options(
   let mut jsonl = false
   let mut locations = false
   let mut html = None
+  let mut embed = None
   let mut fast = false
   while !opts.is_empty() {
     match opts {
@@ -65,6 +67,13 @@ fn parse_options(
         html = Some(base)
         opts = rest
       }
+      ["--embed-sources", directory, .. rest] => {
+        guard !directory.is_empty() && embed is None else {
+          fail("--embed-sources expects one source directory")
+        }
+        embed = Some(directory)
+        opts = rest
+      }
       ["--jsonl", .. rest] => {
         jsonl = true
         opts = rest
@@ -88,6 +97,9 @@ fn parse_options(
     fail("offset must be nonnegative and limit must be positive")
   }
   guard !jsonl || html is None else { fail("choose JSONL or HTML output") }
+  guard embed is None || html is Some(_) else {
+    fail("--embed-sources requires --html")
+  }
   guard !locations || html is None else {
     fail("--locations requires JSON or JSONL output")
   }
@@ -103,6 +115,7 @@ fn parse_options(
     jsonl,
     locations,
     html,
+    embed,
     sorted,
   }
 }
@@ -225,7 +238,13 @@ async fn consume(
       println(ToJson::to_json(locations).stringify(indent=2))
     Some(options) =>
       match options.html {
-        Some(base) => println(@readtags.html_index(results, base))
+        Some(base) => {
+          let sources = match options.embed {
+            Some(directory) => Some(load_sources(directory, results))
+            None => None
+          }
+          println(@readtags.html_index(results, base, sources?))
+        }
         None => println(ToJson::to_json(results).stringify(indent=2))
       }
   }

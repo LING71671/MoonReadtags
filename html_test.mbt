@@ -13,3 +13,27 @@ test "untrusted symbols, kinds and file names remain inert text" {
     (Some(@readtags.html_index([], "javascript:x")) catch { _ => None }) is None,
   )
 }
+
+///|
+test "offline source is escaped and only included for matched project paths" {
+  let tags = @readtags.parse(
+    "one\t./src/a.c\t1\tf\ntwo\tsrc\\a.c\t2\tf\nthree\t../outer.c\t3\tf\nfour\tb.c\t4\tf",
+  )
+  let sources : Map[String, String] = {
+    "src/a.c": "</template><script>bad()</script>\nif (x < 1 && y > 0) {}",
+    "private.c": "NOT_REQUESTED",
+    "../outer.c": "OUTSIDE",
+  }
+  let html = @readtags.html_index(tags, ".", sources~)
+  assert_eq(html.split("<template id=").count(), 2)
+  assert_eq(html.split("data-doc=\"src-0\"").count(), 3)
+  assert_true(html.contains("data-line=\"2\""))
+  assert_true(html.contains("&lt;/template&gt;&lt;script&gt;bad()"))
+  assert_true(html.contains("x &lt; 1 &amp;&amp; y &gt; 0"))
+  assert_false(html.contains("NOT_REQUESTED"))
+  assert_false(html.contains("OUTSIDE"))
+  assert_false(html.contains("<script>bad()"))
+  let plain = @readtags.html_index(tags, ".")
+  assert_false(plain.contains("<template"))
+  assert_false(plain.contains("<dialog"))
+}

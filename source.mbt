@@ -88,7 +88,9 @@ fn source_base(base : String) -> String raise {
 }
 
 ///|
-fn Tag::link(self : Tag, base : String) -> String? {
+/// Return the slash-separated project-relative path for this entry. This
+/// checks path syntax only. File readers must also check filesystem boundaries.
+pub fn Tag::project_path(self : Tag) -> String? {
   let normalized = self.file.replace_all(old="\\", new="/")
   if normalized.has_prefix("/") || normalized.contains_char(':') {
     return None
@@ -106,11 +108,18 @@ fn Tag::link(self : Tag, base : String) -> String? {
     if segment == ".." {
       return None
     }
-    segments.push(encode_segment(segment))
+    segments.push(segment.to_owned())
   }
   if segments.is_empty() {
     return None
   }
+  Some(segments.join("/"))
+}
+
+///|
+fn Tag::link(self : Tag, base : String) -> String? {
+  guard self.project_path() is Some(path) else { return None }
+  let segments = path.split("/").map(encode_segment).to_array()
   let hint = match self.source_line() {
     None => ""
     Some(n) => "#L\{n}"

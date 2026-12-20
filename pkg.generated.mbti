@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn html_index(Array[Tag], String) -> String raise
+pub fn html_index(Array[Tag], String, sources? : Map[String, String]) -> String raise
 
 pub fn parse(String) -> Array[Tag] raise
 
@@ -55,6 +55,7 @@ pub struct Tag {
   fields : Map[String, String]
 }
 pub fn Tag::location(Self) -> Location
+pub fn Tag::project_path(Self) -> String?
 pub fn Tag::source_line(Self) -> Int32?
 pub fn Tag::source_url(Self, String) -> String? raise
 

@@ -60,6 +60,7 @@ test "non-project paths stay unlinked" {
       "data:text/html,test",
     ] {
     let t = @readtags.parse("foo\t\{file}\t12")[0]
+    assert_eq(t.project_path(), None)
     assert_eq(t.source_url("."), None)
   }
   let item = @readtags.parse("name\tsrc/my.c\t/^name$/;\"\tf\tline:0")[0]
@@ -70,4 +71,11 @@ test "non-project paths stay unlinked" {
     ] {
     assert_true((Some(item.source_url(base)) catch { _ => None }) is None)
   }
+}
+
+///|
+test "project paths normalize separators without URL encoding" {
+  let tag = @readtags.parse("foo\t.\\目录//./a #1.c\t11")[0]
+  assert_eq(tag.project_path(), Some("目录/a #1.c"))
+  assert_eq(tag.source_url("."), Some("./%E7%9B%AE%E5%BD%95/a%20%231.c#L11"))
 }

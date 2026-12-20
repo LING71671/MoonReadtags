@@ -71,7 +71,48 @@ def verify_zlib(root):
         assert html.count("<tr><td>") == len(entries)
         assert f'<td>deflateInit2_</td><td>f</td><td><a href="{base}/deflate.c#L379"' in html
         assert "deflateInit2_(" in (root / "deflate.c").read_text(encoding="utf-8").splitlines()[378]
+        assert "<template" not in html
+        offline = run("list", path, "--html", base, "--embed-sources", root)
+        assert offline.count('<template id="src-') == len(sources)
+        assert offline.count('class="code"') == len(entries)
+        assert 'data-line="379"' in offline and "int ZEXPORT deflateInit2_(" in offline
         print("PASS: zlib prefix queries and deflateInit2_ at deflate.c:379.")
+
+
+def verify_embedded_sources():
+    with tempfile.TemporaryDirectory(prefix="readtags-sources-") as temp:
+        folder = Path(temp)
+        root = folder / "source tree"
+        root.mkdir()
+        (root / "one.c").write_bytes(b"/* </template><script>bad()</script> */\r\nint one;\r\n")
+        (root / "two.c").write_text("int other_file;", encoding="utf-8")
+        (folder / "outside.c").write_text("int unrelated;", encoding="utf-8")
+        args = ["list", "-", "--html", ".", "--embed-sources", root]
+        index = b"one\t./one.c\t2\tv\nalias\tone.c\t2\tv\ntwo\ttwo.c\t1\tv\n"
+        page = run(*args, "--limit", "2", data=index)
+        assert page.count('<template id="src-') == 1
+        assert page.count('data-doc="src-0"') == 2
+        assert "&lt;/template&gt;&lt;script&gt;bad()&lt;/script&gt;" in page
+        assert "<script>bad()" not in page and "other_file" not in page
+        assert "<dialog" not in run(*args, "--file", "missing.c", data=index)
+        assert run("list", "-", "--embed-sources", root, data=index, fail=True) == ""
+        assert run(*args, "--embed-sources", root, data=index, fail=True) == ""
+        (root / "binary").write_bytes(b"\x00binary")
+        (root / "invalid").write_bytes(b"\xffbad")
+        with (root / "big").open("wb") as f:
+            f.truncate(16 * 1024 * 1024 + 1)
+        rejected = ["../outside.c", "..\\outside.c", str(folder / "outside.c"),
+                    "absent.c", "binary", "invalid", "big"]
+        try:
+            (root / "link.c").symlink_to(folder / "outside.c")
+        except (NotImplementedError, OSError):
+            pass  # Some Windows installations do not allow symlink creation.
+        else:
+            rejected.append("link.c")
+        for filename in rejected:
+            data = index + f"bad\t{filename}\t1\tv\n".encode()
+            assert run(*args, data=data, fail=True) == "", filename
+        print("PASS: offline source boundaries, escaping, deduplication and pagination.")
 
 
 if not __debug__:
@@ -210,5 +251,6 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     path.write_text("invalid-entry\n", encoding="utf-8")
     assert run("list", path, fail=True) == ""
 print("PASS: Universal Ctags and readtags agree on all four query modes.")
+verify_embedded_sources()
 if options.zlib:
     verify_zlib(options.zlib.resolve())

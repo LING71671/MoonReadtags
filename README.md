@@ -1,12 +1,32 @@
 # MoonReadtags · Universal Ctags 符号查询
 
-在大型代码库里查找同名定义时，MoonReadtags 可以直接读取 Universal Ctags 生成的索引，按文件、种类和名称缩小范围。结果可交给编辑器，也能生成一份可离线搜索、带源码链接的 HTML 页面。
+MoonReadtags 用 MoonBit 读取 Universal Ctags 索引，按文件、种类和名称筛选同名定义。编辑器可以用结果跳转和补全，文档工具可以生成一份可离线搜索和阅读源码的 HTML 页面。
 
-模块 `LING71671/readtags` 同时提供命令行工具和 MoonBit 库。[MoonBit 调用示例](API.mbt.md) 展示了如何定位同名函数、逐行筛选补全候选和生成源码链接。三个示例均由 `moon test` 执行。
+## 在 MoonBit 项目中使用
 
-## 运行示例
+在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.1.0)。
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 后，在项目根目录运行以下命令。仓库已附带示例索引，无需安装 Ctags。已用 MoonBit `1.0.0-rc1+3c0520448` 在 Windows 和 Linux 上验证 Wasm 与原生后端。输出重定向请使用新路径。
+```sh
+moon add LING71671/readtags@0.1.0
+```
+
+将 `"LING71671/readtags"` 加入调用方 `moon.pkg` 的 `import` 列表，然后在 `_test.mbt` 文件中试用。
+
+```mbt check
+///|
+test "find the definition in query.c" {
+  let tags = @readtags.parse("parse\tsrc/config.c\t5\tf\nparse\tsrc/query.c\t9\tf")
+  let matches = @readtags.query(tags, "parse", file="src/query.c")
+  assert_eq(matches.length(), 1)
+  assert_eq(matches[0].location().line, Some(9))
+}
+```
+
+[MoonBit 调用示例](https://github.com/LING71671/MoonReadtags/blob/main/API.mbt.md) 还演示了如何按扩展字段过滤、逐行收集补全候选和生成离线页面。这些示例均由 `moon test` 执行。
+
+## 在仓库中运行命令行工具
+
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 后，在 [MoonReadtags 仓库](https://github.com/LING71671/MoonReadtags) 根目录运行以下命令。仓库已附带示例索引，无需安装 Ctags。已用 MoonBit `1.0.0-rc1+3c0520448` 在 Windows 和 Linux 上验证 Wasm 与原生后端。输出重定向请使用新路径。
 
 ```sh
 moon run cmd/main -- find examples/demo.tags parse --file src/query.c
@@ -73,6 +93,18 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 ```
 
 用 Universal Ctags 6.2.1 递归处理该版本中的 41 个 C 源文件，可得到 1,114 条定义和 904 个不同名称。打开 `_build/zlib.html` 搜索 `deflateInit2_`，函数链接应指向 [deflate.c 第 379 行](https://github.com/madler/zlib/blob/v1.3.1/deflate.c#L379)。页面检索可离线使用，访问 GitHub 源码链接需要联网。Ctags 版本或输入文件范围变化可能影响统计值。
+
+### 在单个 HTML 文件中离线阅读源码
+
+要在没有网络和源码目录的电脑上演示，生成页面时加上 `--embed-sources`，指定生成索引时的工作目录。
+
+```sh
+moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib/blob/v1.3.1 --embed-sources _build/zlib > _build/zlib-offline.html
+```
+
+打开 `_build/zlib-offline.html`，搜索 `deflateInit2_ deflate.c`，种类选 `f`。点击 **Code** 在页面内查看高亮的第 379 行。每页显示 100 行，点击 **Definition** 回到定义，按 `Esc` 关闭源码并保留筛选条件。缺少行号或行号超出文件范围时，页面会提示原因。
+
+**分享前请核对文件内容和分发许可。** 默认页面只包含索引和链接。启用内嵌后，筛选和分页决定选中哪些文件，每个文件的**全部内容**都会写入页面，包括未命中的代码和注释。只对可信索引和源码目录使用此选项。命令行按规范化后的相对路径去重，接受总计不超过 16 MiB 的 UTF-8 普通文件。遇到绝对路径、`..`、符号链接、缺失文件或含 NUL 的内容时会报错并停止生成。
 
 ## 行为与边界
 

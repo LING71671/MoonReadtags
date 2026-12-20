@@ -10,8 +10,13 @@ fn escape_markup(text : String) -> String {
 
 ///|
 /// Emit a standalone document. Only the fixed script can change the DOM.
-/// Names, paths, kinds and query text are never interpreted as markup.
-pub fn html_index(tags : Array[Tag], base : String) -> String raise {
+/// Pass optional source text keyed by Tag::project_path() for offline reading.
+/// Only files with a matching tag are included. Each file is embedded once.
+pub fn html_index(
+  tags : Array[Tag],
+  base : String,
+  sources? : Map[String, String],
+) -> String raise {
   let root = source_base(base)
   let body = StringBuilder()
   body.write_string(
@@ -35,9 +40,13 @@ pub fn html_index(tags : Array[Tag], base : String) -> String raise {
       #|tr:hover td{background:#edf7f5}a{color:#006758;text-decoration:underline;text-underline-offset:3px}
       #|a:hover{color:#00332b}#none{text-align:center;padding:18px;color:#536b7a}
       #|@media(max-width:650px){section{gap:10px}input{flex-basis:100%}select{max-width:50%;padding:7px}td,th{padding:9px 6px}td,td:first-child,td:last-child{font-size:12px}main{margin-top:20px}output{font-size:13px}}
-      #|</style></head><body><main>
-      #|<header><div><small>MoonReadtags</small><h1>Symbol index</h1></div>
     ),
+  )
+  if sources is Some(_) {
+    body.write_string(viewer_style)
+  }
+  body.write_string(
+    "</style></head><body><main><header><div><small>MoonReadtags</small><h1>Symbol index</h1></div>",
   )
   let report = stats(tags)
   body.write_string(
@@ -49,11 +58,14 @@ pub fn html_index(tags : Array[Tag], base : String) -> String raise {
   body.write_string(
     "<table><thead><tr><th>Symbol</th><th>Kind</th><th>Source</th></tr></thead><tbody>",
   )
+  let files : Map[String, Int32] = Map([])
+  let templates = StringBuilder()
   for tag in tags {
     let name = escape_markup(tag.name)
     let kind = escape_markup(tag.kind)
+    let line = tag.source_line()
     let label = escape_markup(tag.file) +
-      (match tag.source_line() {
+      (match line {
         None => ""
         Some(n) => ":\{n}"
       })
@@ -62,17 +74,45 @@ pub fn html_index(tags : Array[Tag], base : String) -> String raise {
       Some(url) =>
         "<a href=\"\{escape_markup(url)}\" rel=\"noreferrer\">\{label}</a>"
     }
-    body.write_string(
-      "<tr><td>\{name}</td><td>\{kind}</td><td>\{source}</td></tr>\n",
-    )
+    body.write_string("<tr><td>\{name}</td><td>\{kind}</td><td>\{source}")
+    if sources is Some(texts) &&
+      tag.project_path() is Some(path) &&
+      texts.get(path) is Some(text) {
+      let id = match files.get(path) {
+        Some(id) => id
+        None => {
+          let id = files.length()
+          files[path] = id
+          templates.write_string(
+            "<template id=\"src-\{id}\">\{escape_markup(text)}</template>",
+          )
+          id
+        }
+      }
+      let pos = line.unwrap_or(0)
+      body.write_string(
+        "<button class=\"code\" data-doc=\"src-\{id}\" data-line=\"\{pos}\" aria-label=\"View \{name} in \{label} offline\">Code</button>",
+      )
+    }
+    body.write_string("</td></tr>\n")
+  }
+  body.write_string(
+    "</tbody></table><p id=\"none\" hidden>No definitions match your search.</p></main>",
+  )
+  if !files.is_empty() {
+    body.write_string(templates.to_string())
+    body.write_string(viewer_panel)
   }
   body.write_string(
     (
-      #|</tbody></table><p id="none" hidden>No definitions match your search.</p>
-      #|</main><script>
+      #|<script>
       #|const input=document.getElementById('filter'), count=document.getElementById('count');
       #|const kind=document.getElementById('kind');
-      #|const entries=Array.from(document.querySelectorAll('tbody tr'),row=>[row,Array.from(row.cells,c=>c.textContent).join(' ').toLowerCase(),row.cells[1].textContent]);
+      #|const entries=Array.from(document.querySelectorAll('tbody tr'),row=>{
+      #| const [symbol,type,source]=row.cells;
+      #| const label=source.querySelector('a')||source;
+      #| return [row,[symbol,type,label].map(c=>c.textContent).join(' ').toLowerCase(),type.textContent];
+      #|});
       #|for(const value of [...new Set(entries.map(row=>row[2]))].sort())if(value)kind.add(new Option(value,value));
       #|function filterRows(){
       #| const terms=input.value.toLowerCase().split(/\s+/).filter(Boolean); let matches=0;
@@ -83,7 +123,7 @@ pub fn html_index(tags : Array[Tag], base : String) -> String raise {
       #|input.addEventListener('input',filterRows);
       #|kind.addEventListener('change',filterRows);
       #|document.addEventListener('keydown',event=>{
-      #| if(event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+      #| if(event.ctrlKey||event.altKey||event.metaKey||event.isComposing||document.querySelector('dialog[open]'))return;
       #| if(event.key==='/'&&event.target!==input&&event.target!==kind){event.preventDefault();input.focus();input.select()}
       #| if(event.key==='Escape'&&event.target===input){event.preventDefault();input.value='';kind.value='';filterRows()}
       #|});

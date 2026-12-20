@@ -9,6 +9,7 @@ let usage =
   #|--field KEY=VALUE matches an extension field exactly. Repeat with different keys to require all.
   #|--sorted trusts a byte-sorted file header and skips unrelated ranges.
   #|--html ROOT generates a searchable index. ROOT is an HTTPS source root or . for relative links.
+  #|--embed-sources DIR includes complete UTF-8 files in the HTML. Use only with a trusted index and folder.
   #|Use "-" as TAGS to read stdin. Matching definitions stay in source order.
 
 ///|

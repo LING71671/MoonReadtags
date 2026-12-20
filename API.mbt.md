@@ -71,3 +71,20 @@ test "build a versioned source link and an offline index" {
   assert_true(@readtags.html_index(tags, root).contains(url))
 }
 ```
+
+## 选择要随页面分发的源码
+
+`project_path()` 统一路径分隔符并去掉 `./`，保留未编码的文件名。它只检查路径文本，不读取磁盘。把允许分享的源码按这个相对路径放进 `sources`。只有与页面记录对应的文件会被完整嵌入，同一路径只存一份。没有提供内容的文件仍保留原链接。
+
+```mbt check
+///|
+test "include selected source text in an offline page" {
+  let tags = @readtags.parse("sum\t./src/math.c\t1\tf")
+  assert_eq(tags[0].project_path(), Some("src/math.c"))
+  let page = @readtags.html_index(tags, ".", sources={
+    "src/math.c": "int sum(int a, int b) { return a + b; }",
+  })
+  assert_true(page.contains("return a + b;"))
+  assert_true(page.contains("./src/math.c#L1"))
+}
+```

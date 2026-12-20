@@ -4,13 +4,21 @@ MoonReadtags 用 MoonBit 读取 Universal Ctags 索引，按文件、种类和�
 
 ## 在 MoonBit 项目中使用
 
-在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.1.0)。
+在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.1.0)。对应的源码保存在签名标签 [v0.1.0](https://github.com/LING71671/MoonReadtags/tree/v0.1.0)。
 
 ```sh
 moon add LING71671/readtags@0.1.0
 ```
 
-将 `"LING71671/readtags"` 加入调用方 `moon.pkg` 的 `import` 列表，然后在 `_test.mbt` 文件中试用。
+在普通 `.mbt` 文件中使用时，将 `"LING71671/readtags"` 加入调用方 `moon.pkg` 的 `import` 列表。如果仅在黑盒测试里试用，使用下面的测试专用导入即可避免未使用依赖的警告。
+
+```moonbit
+import {
+  "LING71671/readtags",
+} for "test"
+```
+
+将以下代码保存为 `lookup_test.mbt`，运行 `moon test --deny-warn`。
 
 ```mbt check
 ///|
@@ -122,6 +130,10 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 
 单元测试和文档示例仅需 MoonBit。命令行对照测试还需要 Python 3、Universal Ctags 和随它提供的 `readtags`，三者均需在 PATH 中。若系统使用 `python3` 命令，请替换下文的 `python`。
 
+要验证发布版的安装步骤，联网运行 `python tests/verify_install.py`。它在临时目录建立独立模块，从 Mooncakes 安装上文指定的版本，并用该版本运行 README 和 API 文档中的示例。加上 `--native` 会同时验证 Wasm 和原生后端。
+
+要验证本地源码和命令行工具，运行以下命令。
+
 ```sh
 moon fmt --check
 moon check --deny-warn
@@ -146,7 +158,9 @@ moon build --target native --release --deny-warn
 python tests/verify_cli.py --binary ./_build/native/release/build/cmd/main/main.exe
 ```
 
-[GitHub Actions 工作流](.github/workflows/ci.yml) 在主分支推送和拉取请求时检查格式、警告及生成的接口文件，并在两个后端运行测试和 zlib 对照。也可以手动触发。
+传入 `--zlib _build/zlib` 时，验证脚本还会核对内嵌的 41 份源码与本地 zlib 文件，检查每个 **Code** 按钮的目标文件和行号。换行符按平台统一后比较。
+
+[GitHub Actions 工作流](https://github.com/LING71671/MoonReadtags/blob/main/.github/workflows/ci.yml) 在主分支推送和拉取请求时检查格式、警告及生成的接口文件，并在两个后端运行测试和 zlib 对照。也可以手动触发。
 
 ## 比较查询耗时
 

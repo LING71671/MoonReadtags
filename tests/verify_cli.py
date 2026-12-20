@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import tempfile
+from html import unescape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +42,30 @@ def reference(path, *query):
     return [line.split("\t")[:2] for line in output.splitlines() if line]
 
 
+def verify_source_links(page, root, sources, entries, path):
+    """Check every offline button against the original C files and tag lines."""
+    page = page.replace("\r\n", "\n")
+    bodies = re.findall(r'<template id="(src-\d+)">(.*?)</template>', page, re.DOTALL)
+    documents = {key: unescape(body) for key, body in bodies}
+    assert len(documents) == len(bodies) == len(sources)
+    buttons = re.findall(r'data-doc="(src-\d+)" data-line="(\d+)"', page)
+    targets = json.loads(run("list", path, "--locations"))
+    assert [[t["name"], t["file"]] for t in targets] == entries
+    assert page.count('class="code"') == len(buttons) == len(entries)
+    files = {}
+    for (key, number), tag in zip(buttons, targets):
+        filename = tag["file"]
+        if filename not in files:
+            assert filename in sources, filename
+            text = (root / filename).read_text(encoding="utf-8")
+            assert documents[key] == text, filename
+            files[filename] = (key, len(text.splitlines()))
+        expected, count = files[filename]
+        assert key == expected and 1 <= int(number) == tag["line"] <= count, tag
+    assert set(files) == set(sources)
+    print(f"PASS: {len(buttons)} offline line targets and {len(files)} complete sources.")
+
+
 def verify_zlib(root):
     """Read a local checkout without writing generated files into it."""
     header = root / "zlib.h"
@@ -73,8 +99,7 @@ def verify_zlib(root):
         assert "deflateInit2_(" in (root / "deflate.c").read_text(encoding="utf-8").splitlines()[378]
         assert "<template" not in html
         offline = run("list", path, "--html", base, "--embed-sources", root)
-        assert offline.count('<template id="src-') == len(sources)
-        assert offline.count('class="code"') == len(entries)
+        verify_source_links(offline, root, sources, entries, path)
         assert 'data-line="379"' in offline and "int ZEXPORT deflateInit2_(" in offline
         print("PASS: zlib prefix queries and deflateInit2_ at deflate.c:379.")
 

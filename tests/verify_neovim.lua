@@ -3,6 +3,10 @@ vim.cmd("edit examples/src/query.c")
 vim.cmd("luafile examples/neovim.lua")
 vim.cmd("ReadtagsDefinition parse")
 assert(vim.fn.line(".") == 9 and vim.fn.getline("."):match("parse%("))
+local worker = vim.b.moonreadtags_job
+assert(worker and worker > 0)
+vim.cmd("ReadtagsReload")
+assert(vim.b.moonreadtags_job == worker)
 
 -- Exercise the real insert mapping and inspect the entries Neovim displays.
 vim.opt.completeopt = { "menuone", "noselect", "noinsert" }
@@ -20,10 +24,19 @@ assert(items[1].word == "parse" and items[1].menu == "src/config.c:5")
 assert(items[2].word == "parse" and items[2].menu == "src/query.c:9")
 assert(items[3].word == "parse_url" and items[3].menu == "src/url.c:5")
 assert(vim.fn.getline(".") == "parse_url")
+assert(vim.b.moonreadtags_job == worker)
 
 vim.cmd("edit! examples/src/config.c")
+assert(vim.fn.jobwait({ worker }, 2000)[1] ~= -1)
 assert(vim.fn.exists(":ReadtagsDefinition") == 0)
 vim.cmd("luafile examples/neovim.lua")
 vim.cmd("ReadtagsDefinition parse")
 assert(vim.fn.line(".") == 5 and vim.fn.getline("."):match("parse%("))
-print("PASS: Neovim jumps to the local definition and keeps all three function candidates.")
+local second = vim.b.moonreadtags_job
+vim.cmd("ReadtagsStop")
+assert(vim.b.moonreadtags_job == nil)
+assert(vim.fn.jobwait({ second }, 2000)[1] ~= -1)
+vim.cmd("ReadtagsDefinition parse")
+assert(vim.b.moonreadtags_job and vim.b.moonreadtags_job ~= second)
+vim.cmd("ReadtagsStop")
+print("PASS: Neovim reuses a worker for jumps, reload and completion, and stops it on unload.")

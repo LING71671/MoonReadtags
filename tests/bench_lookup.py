@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 from statistics import median
 
+from verify_session import Session
+
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "_build/native/release/build/cmd/main/main.exe"
 
@@ -35,10 +37,36 @@ def measure(binary, path, args, addresses, repeat):
     return median(samples["scan"]), median(samples["sorted"])
 
 
+def measure_session(binary, path, cases, repeat):
+    start = time.perf_counter_ns()
+    with Session([binary], path) as service:
+        # Full records let us check the same source addresses as the one-shot CLI.
+        for label, args, addresses in cases:
+            request = {"name": args[0], "full": True}
+            if "--prefix" in args:
+                request.update(prefix=True, offset=int(args[args.index("--offset") + 1]),
+                               limit=int(args[args.index("--limit") + 1]))
+            samples = []
+            for i in range(repeat + 1):
+                before = time.perf_counter_ns()
+                reply = service.request(request)
+                end = time.perf_counter_ns()
+                if "error" in reply or [
+                    int(row["address"]) for row in reply["items"]
+                ] != list(addresses):
+                    raise AssertionError((request, reply))
+                if i:
+                    samples.append((end - before) / 1_000_000)
+                elif label == "exact":
+                    print(f"serve startup through first result: {(end - start) / 1_000_000:.2f} ms")
+            print(f"serve {label:<16} warm median {median(samples):.3f} ms")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=NATIVE, help="native CLI path")
     parser.add_argument("--repeat", type=int, default=5, help="timed runs per case and mode")
+    parser.add_argument("--session", action="store_true", help="also time a persistent editor process")
     options = parser.parse_args()
     binary = options.binary.resolve()
     if not binary.is_file():
@@ -54,7 +82,7 @@ def main():
                 out.write(f'fn{i // 4:06d}\tsrc/{i:06d}.c\t{i + 1};"\tf\tline:{i + 1}\n')
         print(f"250000 rows, {path.stat().st_size} bytes, median of {options.repeat} runs (ms)")
         print(f"{'query':<16}{'hits':>6}{'scan':>12}{'sorted':>12}")
-        for label, args, addresses in [
+        cases = [
             ("exact", ["fn046875"], range(187501, 187505)),
             (
                 "prefix page",
@@ -62,9 +90,12 @@ def main():
                 range(187205, 187225),
             ),
             ("miss", ["fn062500"], range(0)),
-        ]:
+        ]
+        for label, args, addresses in cases:
             scan, fast = measure(binary, path, args, addresses, options.repeat)
             print(f"{label:<16}{len(addresses):>6}{scan:>12.2f}{fast:>12.2f}")
+        if options.session:
+            measure_session(binary, path, cases, options.repeat)
 
 
 if __name__ == "__main__":

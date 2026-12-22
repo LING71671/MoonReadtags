@@ -4,6 +4,8 @@ let usage =
   #|  list    TAGS [OPTIONS]
   #|  find    TAGS NAME [--prefix] [--ignore-case] [--sorted] [OPTIONS]
   #|  stats   TAGS [--input-format tags|json]
+  #|  serve   TAGS [--input-format tags|json]
+  #|serve loads a file once. Send find, stats or reload requests as JSON lines on stdin.
   #|--input-format tags|json reads traditional tags (default) or Ctags JSON Lines.
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl --locations
   #|--locations emits name, file, kind and a one-based line when known.
@@ -18,6 +20,7 @@ async fn run(args : ArrayView[String]) -> Unit {
   match args {
     [] | ["--help"] | ["-h"] | ["help"] => println(usage)
     ["stats", path, .. options] => scan(path, input_options(options), None)
+    ["serve", path, .. options] => serve(path, input_options(options))
     ["list", path, .. options] => {
       let (format, search) = parse_options("", true, options)
       scan(path, format, Some(search))

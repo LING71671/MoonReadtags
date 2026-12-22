@@ -9,6 +9,8 @@ import tempfile
 from html import unescape
 from pathlib import Path
 
+from verify_session import verify_sessions
+
 ROOT = Path(__file__).resolve().parents[1]
 arguments = argparse.ArgumentParser(description=__doc__)
 arguments.add_argument("--binary", type=Path, help="test this native executable instead of the Wasm build")
@@ -223,6 +225,8 @@ assert json.loads(run(*locations, "--offset", "1", "--limit", "1")) == functions
 assert [json.loads(line) for line in run(*locations, "--jsonl").splitlines()] == functions
 verify_json_cli(examples, functions)
 verify_json_index(examples, sources)
+verify_sessions(CLI, examples)
+assert run("serve", "-", fail=True) == ""
 assert json.loads(run("find", examples / "sorted.tags", "parse", "--sorted",
                       "--locations", "--field", "line=9")) == functions[1:2]
 assert run(*locations, "--html", ".", fail=True) == ""

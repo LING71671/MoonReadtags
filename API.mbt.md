@@ -55,6 +55,25 @@ test "collect function candidates as lines arrive" {
 
 `Counter` 只统计传给 `add` 的记录。它会保留不同名称和文件的集合。只需要逐项显示候选时，可以直接处理命中的 `tag`，省去计数器。
 
+## 读取 Ctags JSON Lines
+
+用 `parse_jsonl` 读取 `ctags --output-format=json` 生成的整个索引，或用 `Reader::json_lines()` 逐行输入。两者都跳过 `ptag` 元数据，保留长类型名和文件顺序。布尔字段 `file: true` 对应传统 tags 的空值标记 `file:`。
+
+```mbt check
+///|
+test "read Ctags JSON Lines one definition at a time" {
+  let line =
+    #|{"_type":"tag","name":"parse","path":"src/query.c","line":9,"kind":"function","file":true}
+  let reader = @readtags.Reader::json_lines()
+  let filter = @readtags.Filter("par", prefix=true, kind="function", fields={
+    "file": "",
+  })
+  let tag = reader.line(line, filter~).unwrap()
+  assert_true(@readtags.parse_jsonl(line) == [tag])
+  assert_eq(tag.location().line, Some(9))
+}
+```
+
 ## 为文档生成源码链接
 
 `source_url` 接收相对根目录 `.` 或 HTTPS 源码目录。对绝对路径和含 `..` 的文件名返回 `None`。无效根目录会抛出错误。`html_index` 可直接生成一份包含搜索框和筛选器的完整页面。

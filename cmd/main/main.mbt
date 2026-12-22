@@ -1,9 +1,10 @@
 ///|
 let usage =
-  #|MoonReadtags — query a traditional Universal Ctags index
+  #|MoonReadtags — query Universal Ctags indexes
   #|  list    TAGS [OPTIONS]
   #|  find    TAGS NAME [--prefix] [--ignore-case] [--sorted] [OPTIONS]
-  #|  stats   TAGS
+  #|  stats   TAGS [--input-format tags|json]
+  #|--input-format tags|json reads traditional tags (default) or Ctags JSON Lines.
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl --locations
   #|--locations emits name, file, kind and a one-based line when known.
   #|--field KEY=VALUE matches an extension field exactly. Repeat with different keys to require all.
@@ -16,11 +17,15 @@ let usage =
 async fn run(args : ArrayView[String]) -> Unit {
   match args {
     [] | ["--help"] | ["-h"] | ["help"] => println(usage)
-    ["stats", path] => scan(path, None)
-    ["list", path, .. options] =>
-      scan(path, Some(parse_options("", true, options)))
-    ["find", path, name, .. options] =>
-      scan(path, Some(parse_options(name, false, options)))
+    ["stats", path, .. options] => scan(path, input_options(options), None)
+    ["list", path, .. options] => {
+      let (format, search) = parse_options("", true, options)
+      scan(path, format, Some(search))
+    }
+    ["find", path, name, .. options] => {
+      let (format, search) = parse_options(name, false, options)
+      scan(path, format, Some(search))
+    }
     _ => {
       @stdio.stderr.text.write(usage + "\n")
       @env.exit(2)

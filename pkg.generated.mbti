@@ -10,6 +10,8 @@ pub fn html_index(Array[Tag], String, sources? : Map[String, String]) -> String 
 
 pub fn parse(String) -> Array[Tag] raise
 
+pub fn parse_jsonl(String) -> Array[Tag] raise
+
 pub fn query(Array[Tag], String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String, fields? : Map[String, String]) -> Array[Tag]
 
 pub fn stats(Array[Tag]) -> Report
@@ -36,6 +38,7 @@ pub struct Location {
 
 type Reader
 pub fn Reader::Reader() -> Self
+pub fn Reader::json_lines() -> Self
 pub fn Reader::line(Self, StringView, filter? : Filter) -> Tag? raise
 
 #derive(@json.ToJson)

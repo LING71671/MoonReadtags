@@ -1,4 +1,36 @@
 ///|
+priv enum InputFormat {
+  Tags
+  JsonLines
+}
+
+///|
+fn input_format(value : String) -> InputFormat raise {
+  match value {
+    "tags" => Tags
+    "json" | "jsonl" => JsonLines
+    _ => fail("--input-format expects tags or json")
+  }
+}
+
+///|
+fn input_options(options : ArrayView[String]) -> InputFormat raise {
+  match options {
+    [] => Tags
+    ["--input-format", value] => input_format(value)
+    _ => fail("expected --input-format tags|json")
+  }
+}
+
+///|
+fn InputFormat::reader(self : InputFormat) -> @readtags.Reader {
+  match self {
+    Tags => @readtags.Reader()
+    JsonLines => @readtags.Reader::json_lines()
+  }
+}
+
+///|
 priv struct Search {
   filter : @readtags.Filter
   offset : Int32
@@ -15,8 +47,9 @@ fn parse_options(
   name : String,
   all : Bool,
   options : ArrayView[String],
-) -> Search raise {
+) -> (InputFormat, Search) raise {
   let mut opts = options
+  let mut format = None
   let mut prefix = all
   let mut ignore_case = false
   let mut kind = None
@@ -31,6 +64,11 @@ fn parse_options(
   let mut fast = false
   while !opts.is_empty() {
     match opts {
+      ["--input-format", value, .. rest] => {
+        guard format is None else { fail("duplicate --input-format") }
+        format = Some(input_format(value))
+        opts = rest
+      }
       ["--prefix", .. rest] => {
         prefix = true
         opts = rest
@@ -106,23 +144,36 @@ fn parse_options(
   guard !fast || (!all && !ignore_case) else {
     fail("--sorted requires case-sensitive find")
   }
+  if fast && format is Some(JsonLines) {
+    fail("--sorted requires traditional tags input")
+  }
   let sorted = if fast { Some((search_key(name), prefix)) } else { None }
   let fields = if fields.is_empty() { None } else { Some(fields) }
-  {
-    filter: @readtags.Filter(name, prefix~, ignore_case~, kind?, file?, fields?),
-    offset,
-    limit,
-    jsonl,
-    locations,
-    html,
-    embed,
-    sorted,
-  }
+  (
+    format.unwrap_or(Tags),
+    {
+      filter: @readtags.Filter(
+        name,
+        prefix~,
+        ignore_case~,
+        kind?,
+        file?,
+        fields?,
+      ),
+      offset,
+      limit,
+      jsonl,
+      locations,
+      html,
+      embed,
+      sorted,
+    },
+  )
 }
 
 ///|
-async fn scan(path : String, search : Search?) -> Unit {
-  let reader = @readtags.Reader()
+async fn scan(path : String, format : InputFormat, search : Search?) -> Unit {
+  let reader = format.reader()
   let sorted = match search {
     Some(options) => options.sorted
     None => None

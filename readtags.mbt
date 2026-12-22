@@ -103,11 +103,12 @@ struct Reader {
   mut number : Int32
   mut universal : Bool
   mut slash : Bool
+  json_lines : Bool
 }
 
 ///|
 pub fn Reader::Reader() -> Reader {
-  { number: 0, universal: false, slash: true, }
+  { number: 0, universal: false, slash: true, json_lines: false, }
 }
 
 ///|
@@ -127,6 +128,11 @@ pub fn Reader::line(
   if line.is_empty() {
     return None
   }
+  if self.json_lines {
+    return parse_json_entry(line, filter) catch {
+      err => fail("JSON tags line \{self.number}: \{err}")
+    }
+  }
   if line.has_prefix("!_TAG_") {
     if line.has_prefix("!_TAG_OUTPUT_MODE\t") {
       self.universal = line.has_prefix("!_TAG_OUTPUT_MODE\tu-ctags\t")
@@ -145,7 +151,11 @@ pub fn Reader::line(
 ///|
 /// Read sorted or unsorted tags. Keep duplicate names in their original order.
 pub fn parse(text : String) -> Array[Tag] raise {
-  let reader = Reader()
+  Reader().collect(text)
+}
+
+///|
+fn Reader::collect(reader : Reader, text : String) -> Array[Tag] raise {
   let result = []
   for raw in text.split("\n") {
     if reader.line(raw) is Some(tag) {

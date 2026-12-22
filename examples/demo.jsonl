@@ -1,0 +1,4 @@
+{"_type": "tag", "name": "parse", "path": "src/config.c", "pattern": "/^static size_t parse(struct Parser input)$/", "file": true, "language": "C", "line": 5, "typeref": "typename:size_t", "kind": "function", "signature": "(struct Parser input)", "end": 9}
+{"_type": "tag", "name": "parse", "path": "src/query.c", "pattern": "/^static size_t parse(struct Parser input)$/", "file": true, "language": "C", "line": 9, "typeref": "typename:size_t", "kind": "function", "signature": "(struct Parser input)", "end": 13}
+{"_type": "tag", "name": "parse_url", "path": "src/url.c", "pattern": "/^struct Parser parse_url(struct Parser input)$/", "language": "C", "line": 5, "typeref": "struct:Parser", "kind": "function", "signature": "(struct Parser input)", "end": 12}
+{"_type": "tag", "name": "Parser", "path": "include/parser.h", "pattern": "/^struct Parser {$/", "language": "C", "line": 6, "kind": "struct", "end": 9}

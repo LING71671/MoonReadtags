@@ -42,6 +42,52 @@ def reference(path, *query):
     return [line.split("\t")[:2] for line in output.splitlines() if line]
 
 
+def verify_json_index(root, files):
+    if b"+json" not in process("ctags", "--version"):
+        print("SKIP: this Ctags build lacks JSON output. The checked-in JSON fixture is still tested.")
+        return
+    data = process("ctags", "--options=NONE", "--output-format=json", "--extras=+p",
+                   "--language-force=C", "--fields=+nleS", "-f", "-", *files, cwd=root)
+    objects = [json.loads(line) for line in data.splitlines() if line.strip()]
+    entries = [row for row in objects if row["_type"] == "tag"]
+    actual = json.loads(run("list", "-", "--input-format", "json", data=data))
+    assert entries and len(actual) == len(entries)
+    for row, tag in zip(entries, actual):
+        assert (tag["name"], tag["file"], tag["kind"]) == (row["name"], row["path"], row["kind"])
+        assert tag["address"] == (row.get("pattern") or str(row["line"]))
+        expected = {k: str(v) if not isinstance(v, bool) else str(v).lower()
+                    for k, v in row.items() if not k.startswith("_")
+                    and k not in ("name", "path", "pattern", "kind", "file")}
+        if row.get("file"):
+            expected["file"] = ""
+        assert tag["fields"] == expected, (tag, expected)
+    print(f"PASS: {len(actual)} entries match Universal Ctags JSON output.")
+
+
+def verify_json_cli(examples, functions):
+    path = examples / "demo.jsonl"
+    opts = ["--input-format", "json"]
+    stats = json.loads(run("stats", path, *opts))
+    assert stats == {"definitions": 4, "files": 4, "symbols": 3,
+                     "by_kind": {"function": 3, "struct": 1}}
+    args = ["find", path, "PAR", *opts, "--prefix", "--ignore-case", "--kind", "function"]
+    rows = [json.loads(line) for line in run(*args, "--locations", "--jsonl").splitlines()]
+    assert rows == [dict(hit, kind="function") for hit in functions]
+    local = [*args, "--field", "file=", "--offset", "1", "--limit", "1"]
+    assert json.loads(run(*local, "--locations")) == rows[1:2]
+    assert '<a href="./src/query.c#L9"' in run(*local, "--html", ".", "--embed-sources", examples)
+    assert run("find", path, "parse", *opts, "--sorted", fail=True) == ""
+    assert run("list", path, *opts, *opts, fail=True) == ""
+    assert run("stats", path, "--input-format", "unknown", fail=True) == ""
+    assert run("list", path, fail=True) == ""
+    source = path.read_bytes()
+    assert run("list", "-", *opts, "--limit", "1", data=source+b"\ninvalid", fail=True) == ""
+    long_tag = {"_type": "tag", "name": "λ", "path": "a.c", "line": 7, "note": "来源🎵" * 30000}
+    full = b"\xef\xbb\xbf" + json.dumps(long_tag, ensure_ascii=False).encode() + b"\r\n"
+    tags = json.loads(run("list", "-", *opts, data=full+source.rstrip()))
+    assert len(tags) == 5 and tags[0]["fields"]["note"] == long_tag["note"]
+
+
 def verify_source_links(page, root, sources, entries, path):
     """Check every offline button against the original C files and tag lines."""
     page = page.replace("\r\n", "\n")
@@ -74,6 +120,7 @@ def verify_zlib(root):
     sources = sorted(p.relative_to(root).as_posix() for p in root.rglob("*.c") if p.is_file())
     if len(sources) != 41:
         raise SystemExit(f"Expected 41 C sources in a clean zlib 1.3.1 tree, found {len(sources)}")
+    verify_json_index(root, sources)
     with tempfile.TemporaryDirectory(prefix="readtags-zlib-") as temp:
         path = Path(temp) / "zlib.tags"
         process("ctags", "--options=NONE", "--language-force=C", "--fields=+n",
@@ -174,6 +221,8 @@ assert json.loads(run(*locations)) == functions
 assert json.loads(run(*locations, "--file", "src/query.c")) == functions[1:2]
 assert json.loads(run(*locations, "--offset", "1", "--limit", "1")) == functions[1:2]
 assert [json.loads(line) for line in run(*locations, "--jsonl").splitlines()] == functions
+verify_json_cli(examples, functions)
+verify_json_index(examples, sources)
 assert json.loads(run("find", examples / "sorted.tags", "parse", "--sorted",
                       "--locations", "--field", "line=9")) == functions[1:2]
 assert run(*locations, "--html", ".", fail=True) == ""

@@ -28,12 +28,25 @@ type Filter
 pub fn Filter::Filter(String, prefix? : Bool, ignore_case? : Bool, kind? : String, file? : String, fields? : Map[String, String]) -> Self
 pub fn Filter::matches(Self, Tag) -> Bool
 
+type Index
+pub fn Index::Index(Array[Tag]) -> Self
+pub fn Index::add(Self, Tag) -> Unit
+pub fn Index::length(Self) -> Int32
+pub fn Index::search(Self, Filter, offset? : Int32, limit? : Int32) -> Page raise
+pub fn Index::stats(Self) -> Report
+
 #derive(Eq, @json.ToJson)
 pub struct Location {
   name : String
   file : String
   kind : String
   line : Int32?
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Page {
+  items : Array[Tag]
+  has_more : Bool
 }
 
 type Reader

@@ -74,6 +74,29 @@ test "read Ctags JSON Lines one definition at a time" {
 }
 ```
 
+## 在编辑器里复用同一份索引
+
+需要连续查询时，将数组交给 `Index`，或用 `Index([])` 和 `add` 逐条装入。`search` 先筛选再分页，`has_more` 表示当前条件下还有下一条记录。返回的条目和原始输入都可以独立修改。追加定义后，已有页面保持不变。
+
+```mbt check
+///|
+test "reuse an index for completion pages" {
+  let tags = @readtags.parse(
+    "parse_url\tsrc/url.c\t5\tf\nparse\tsrc/config.c\t5\tf\nParser\tparser.h\t6\ts\nparse\tsrc/query.c\t9\tf",
+  )
+  let index = @readtags.Index(tags)
+  let filter = @readtags.Filter("PAR", prefix=true, ignore_case=true, kind="f")
+  let first = index.search(filter, limit=2)
+  assert_eq(first.items[0].name, "parse_url")
+  assert_true(first.has_more)
+  let next = index.search(filter, offset=first.items.length(), limit=2)
+  assert_eq(next.items[0].file, "src/query.c")
+  assert_false(next.has_more)
+}
+```
+
+首次查询时，索引按符号名建立排序表。区分大小写和忽略大小写分别缓存。连续输入时直接在对应的表中查找。批量追加后，下次查询会重建所需的表。只做一次查询时，可以直接使用 `query` 或逐行筛选，减少常驻内存。
+
 ## 为文档生成源码链接
 
 `source_url` 接收相对根目录 `.` 或 HTTPS 源码目录。对绝对路径和含 `..` 的文件名返回 `None`。无效根目录会抛出错误。`html_index` 可直接生成一份包含搜索框和筛选器的完整页面。

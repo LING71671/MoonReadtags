@@ -11,7 +11,7 @@ let usage =
   #|--locations emits name, file, kind and a one-based line when known.
   #|--resolve-sources DIR fills unique pattern positions for --locations or serve from trusted sources.
   #|--field KEY=VALUE matches an extension field exactly. Repeat with different keys to require all.
-  #|--sorted trusts a byte-sorted file header and skips unrelated ranges.
+  #|--sorted trusts byte (1) or foldcase (2) sorting. --ignore-case needs foldcase for binary search.
   #|--html ROOT generates a searchable index. ROOT is an HTTPS source root or . for relative links.
   #|--embed-sources DIR includes complete UTF-8 files in the HTML. Use only with a trusted index and folder.
   #|Use "-" as TAGS to read stdin. Matching definitions stay in source order.

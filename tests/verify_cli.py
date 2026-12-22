@@ -90,6 +90,37 @@ def verify_json_cli(examples, functions):
     assert len(tags) == 5 and tags[0]["fields"]["note"] == long_tag["note"]
 
 
+def verify_foldcase(folder):
+    # '_' sorts after uppercase Z, but before lowercase a. Repeated folded
+    # keys interleave different spellings and span several binary-search probes.
+    words = ["A", "a", "a1", "aa", "AA", "aZ", "a_", "Abc", "ABC", "abc",
+             "Abcd", "abCd", "b", "Z", "zzz", "ZZ_", "_fn", "_Z", "__"]
+    content = "".join(f"int {word}(void) {{ return {i}; }}\n"
+                      for i in range(60) for word in words)
+    (folder / "words.c").write_text(content, encoding="ascii")
+    path = folder / "fold.tags"
+    process("ctags", "--options=NONE", "--sort=foldcase", "--fields=+n", "--excmd=number",
+            "-f", path, "words.c", cwd=folder)
+    assert b"!_TAG_FILE_SORTED\t2\t" in path.read_bytes() and path.stat().st_size > 8192
+    for name, opts in [
+        ("a", []), ("abc", []), ("AbC", ["--ignore-case"]),
+        ("ABC", ["--prefix"]), ("Ab", ["--prefix", "--ignore-case"]),
+        ("a_", ["--ignore-case"]), ("ZZ_", ["--ignore-case"]),
+        ("_", ["--prefix", "--ignore-case"]), ("_z", ["--ignore-case"]),
+        ("ZZZ", ["--ignore-case"]), ("__", []), ("noSuch", ["--ignore-case"]),
+    ]:
+        args = ["find", path, name, *opts]
+        hits = json.loads(run(*args, "--sorted"))
+        assert hits == json.loads(run(*args)), (name, opts)
+        reference_opts = [short for flag, short in [("--prefix", "-p"), ("--ignore-case", "-i")]
+                          if flag in opts]
+        assert [[row["name"], row["file"]] for row in hits] == reference(path, *reference_opts, name)
+    args = ["find", path, "aB", "--ignore-case", "--prefix", "--offset", "16",
+            "--limit", "13", "--kind", "f", "--locations", "--jsonl"]
+    assert run(*args, "--sorted") == run(*args)
+    print("PASS: foldcase searches agree with full scans and readtags, including '_' and mixed case.")
+
+
 def verify_source_links(page, root, sources, entries, path):
     """Check every offline button against the original C files and tag lines."""
     page = page.replace("\r\n", "\n")
@@ -178,6 +209,15 @@ def verify_zlib(root):
         verify_source_links(offline, root, sources, entries, path)
         assert 'data-line="379"' in offline and "int ZEXPORT deflateInit2_(" in offline
         verify_pattern_locations(root, path)
+        folded = Path(temp) / "foldcase.tags"
+        process("ctags", "--options=NONE", "--language-force=C", "--fields=+n",
+                "--sort=foldcase", "-f", folded, *sources, cwd=root)
+        for prefix in ("DEFLATE", "InFlAtE", "Gz", "ADLER", "CRC", "zLiB"):
+            args = ["find", folded, prefix, "--prefix", "--ignore-case"]
+            hits = json.loads(run(*args, "--sorted"))
+            assert hits == json.loads(run(*args)), prefix
+            assert [[t["name"], t["file"]] for t in hits] == reference(folded, "-i", "-p", prefix)
+        print("PASS: all six zlib prefixes agree on a foldcase index.")
         print("PASS: zlib prefix queries and deflateInit2_ at deflate.c:379.")
 
 
@@ -368,7 +408,9 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     assert run("find", path, "defl", "--prefix", "--sorted") == run("find", path, "defl", "--prefix")
     path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
     assert run("find", path, "defl", "--prefix", "--limit", "2","--sorted") == run("find", path, "defl", "--prefix", "--limit", "2")
-    for flag in ("0","2"):
+    assert run("find", path, "A", "--sorted", "--ignore-case", fail=True) == ""
+    verify_foldcase(folder)
+    for flag in ("0", "3", "x"):
         path.write_text(f"!_TAG_FILE_SORTED\t{flag}\t/not byte sorted/\nz\tz.c\t1\n", encoding="utf-8")
         assert run("find", path, "z", "--sorted", fail=True) == ""
     path.write_text("invalid-entry\n", encoding="utf-8")

@@ -40,7 +40,7 @@ priv struct Search {
   html : String?
   embed : String?
   resolve : String?
-  sorted : (Bytes, Bool)?
+  sorted : SortedQuery?
 }
 
 ///|
@@ -153,13 +153,15 @@ fn parse_options(
   guard resolve is None || locations else {
     fail("--resolve-sources requires --locations or serve")
   }
-  guard !fast || (!all && !ignore_case) else {
-    fail("--sorted requires case-sensitive find")
-  }
+  guard !fast || !all else { fail("--sorted requires find") }
   if fast && format is Some(JsonLines) {
     fail("--sorted requires traditional tags input")
   }
-  let sorted = if fast { Some((search_key(name), prefix)) } else { None }
+  let sorted = if fast {
+    Some(sorted_query(name, prefix, ignore_case))
+  } else {
+    None
+  }
   let fields = if fields.is_empty() { None } else { Some(fields) }
   (
     format.unwrap_or(Tags),
@@ -193,16 +195,16 @@ async fn scan(path : String, format : InputFormat, search : Search?) -> Unit {
   }
   if path == "-" {
     guard sorted is None else { fail("--sorted needs a seekable file") }
-    consume(@stdio.stdin.text, search, reader, sorted)
+    consume(@stdio.stdin.text, search, reader, None)
   } else {
     let input = @fs.open(path, mode=ReadOnly)
     defer input.close()
     match sorted {
-      Some((key, _)) => {
-        let offset = lower_bound(input, key, reader)
-        consume(@io.Utf8Reader(input.at(offset)), search, reader, sorted)
+      Some(query) => {
+        let (offset, key) = lower_bound(input, query, reader)
+        consume(@io.Utf8Reader(input.at(offset)), search, reader, Some(key))
       }
-      None => consume(@io.Utf8Reader(input), search, reader, sorted)
+      None => consume(@io.Utf8Reader(input), search, reader, None)
     }
   }
 }
@@ -214,7 +216,7 @@ async fn consume(
   input : @io.Utf8Reader,
   search : Search?,
   reader : @readtags.Reader,
-  sorted : (Bytes, Bool)?,
+  sorted : SortKey?,
 ) -> Unit {
   let counts = @readtags.Counter()
   let results = []
@@ -245,7 +247,7 @@ async fn consume(
       } else {
         lines[i]
       }
-      if sorted is Some((key, prefix)) && past_matches(line, key, prefix) {
+      if sorted is Some(key) && key.past_matches(line) {
         done = true
         break
       }

@@ -114,6 +114,33 @@ def verify_source_links(page, root, sources, entries, path):
     print(f"PASS: {len(buttons)} offline line targets and {len(files)} complete sources.")
 
 
+def verify_pattern_locations(root, path):
+    # Use Ctags' own explicit line as the oracle. Removing the field from the
+    # same physical rows avoids any generator-dependent resorting or dedup.
+    data = path.read_bytes()
+    stripped = re.sub(rb"\tline:\d+(?=\t|\r?$)", b"", data, flags=re.MULTILINE)
+    assert stripped != data and b"\tline:" not in stripped
+    locations = ["list", "-", "--locations"]
+    expected = json.loads(run(*locations, data=data))
+    bare = json.loads(run(*locations, data=stripped))
+    resolved = json.loads(run(*locations, "--resolve-sources", root, data=stripped))
+    assert len(resolved) == len(bare) == len(expected)
+    recovered = 0
+    for original, plain, result in zip(expected, bare, resolved):
+        if "line" in result:
+            assert original == result, (original, result)
+            recovered += int("line" not in plain)
+        else:
+            assert plain == result
+    target = [r for r in resolved if r["name"] == "deflateInit2_" and r["file"] == "deflate.c"]
+    assert len(target) == 1 and target[0]["line"] == 379
+    assert recovered > len(expected) // 2
+    page = run("list", "-", "--html", ".", "--embed-sources", root, data=stripped)
+    buttons = re.findall(r'data-line="(\d+)"', page)
+    assert [int(line) for line in buttons] == [t.get("line", 0) for t in resolved]
+    print(f"PASS: recovered {recovered} source lines with no incorrect jumps.")
+
+
 def verify_zlib(root):
     """Read a local checkout without writing generated files into it."""
     header = root / "zlib.h"
@@ -125,7 +152,7 @@ def verify_zlib(root):
     verify_json_index(root, sources)
     with tempfile.TemporaryDirectory(prefix="readtags-zlib-") as temp:
         path = Path(temp) / "zlib.tags"
-        process("ctags", "--options=NONE", "--language-force=C", "--fields=+n",
+        process("ctags", "--options=NONE", "--language-force=C", "--fields=+n", "--excmd=pattern",
                 "--sort=yes", "-f", path, *sources, cwd=root)
         entries = reference(path, "-l")
         stats = json.loads(run("stats", path))
@@ -150,6 +177,7 @@ def verify_zlib(root):
         offline = run("list", path, "--html", base, "--embed-sources", root)
         verify_source_links(offline, root, sources, entries, path)
         assert 'data-line="379"' in offline and "int ZEXPORT deflateInit2_(" in offline
+        verify_pattern_locations(root, path)
         print("PASS: zlib prefix queries and deflateInit2_ at deflate.c:379.")
 
 
@@ -162,6 +190,7 @@ def verify_embedded_sources():
         (root / "two.c").write_text("int other_file;", encoding="utf-8")
         (folder / "outside.c").write_text("int unrelated;", encoding="utf-8")
         args = ["list", "-", "--html", ".", "--embed-sources", root]
+        resolve = ["list", "-", "--locations", "--resolve-sources", root]
         index = b"one\t./one.c\t2\tv\nalias\tone.c\t2\tv\ntwo\ttwo.c\t1\tv\n"
         page = run(*args, "--limit", "2", data=index)
         assert page.count('<template id="src-') == 1
@@ -174,6 +203,17 @@ def verify_embedded_sources():
         assert "<dialog" not in run(*args, "--file", "missing.c", data=index)
         assert run("list", "-", "--embed-sources", root, data=index, fail=True) == ""
         assert run(*args, "--embed-sources", root, data=index, fail=True) == ""
+        patterns = b'one\t./one.c\t/^int one;$/;"\tv\nmissing\tabsent.c\t/^nope$/;"\tv\n'
+        assert run("list", "-", "--resolve-sources", root, data=index, fail=True) == ""
+        assert run(*resolve, "--resolve-sources", root, data=index, fail=True) == ""
+        found = run(*resolve, "--jsonl", "--limit", "1", data=patterns)
+        assert json.loads(found) == {"name": "one", "file": "./one.c", "line": 2, "kind": "v"}
+        assert run(*resolve, data=patterns, fail=True) == ""
+        assert json.loads(run(*resolve, data=b"known\tabsent.c\t7\n"))[0]["line"] == 7
+        (root / "重复.c").write_bytes("重复\n唯一🎵\n重复\n".encode())
+        records = ("dup\t重复.c\t/^重复$/\nok\t重复.c\t/^唯一🎵$/\n"
+                   "missing\t重复.c\t/^new$/\nunsafe\t重复.c\t/^.*$/\n").encode()
+        assert [t.get("line") for t in json.loads(run(*resolve, data=records))] == [None, 2, None, None]
         (root / "binary").write_bytes(b"\x00binary")
         (root / "invalid").write_bytes(b"\xffbad")
         with (root / "big").open("wb") as f:
@@ -189,6 +229,8 @@ def verify_embedded_sources():
         for filename in rejected:
             data = index + f"bad\t{filename}\t1\tv\n".encode()
             assert run(*args, data=data, fail=True) == "", filename
+            bad = f"bad\t{filename}\t/^anything$/\tv\n".encode()
+            assert run(*resolve, data=bad, fail=True) == "", filename
         print("PASS: offline source boundaries, escaping, deduplication and pagination.")
 
 

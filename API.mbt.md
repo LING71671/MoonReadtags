@@ -114,9 +114,28 @@ test "build a versioned source link and an offline index" {
 }
 ```
 
+## 从源码补全缺失的行号
+
+若索引只提供搜索地址，可为每个源文件建立一个 `Source`。把这个文件的定义交给 `locate`，即可获得适用于编辑器的 `Location`。已有的有效行号优先。对于 `/^…$/` 这样的整行模式和 `/^…/` 这样的截断前缀，仅在唯一匹配时补全行号。反向分隔符 `?` 也可用。搜索内容按字面处理，不执行 Ex 命令或正则表达式。
+
+```mbt check
+///|
+test "resolve a unique source line without guessing duplicate locations" {
+  let source = @readtags.Source(
+    "int parse(void) {\n  return 0;\n}\nint parse_url(void) {",
+  )
+  let tags = @readtags.parse(
+    "parse\tx.c\t/^int parse(/\nparse_url\tx.c\t/^int parse/",
+  )
+  assert_eq(source.locate(tags[0]).line, Some(1))
+  assert_eq(source.locate(tags[1]).line, None)
+  assert_eq(tags[0].source_line(), None)
+}
+```
+
 ## 选择要随页面分发的源码
 
-`project_path()` 统一路径分隔符并去掉 `./`，保留未编码的文件名。它只检查路径文本，不读取磁盘。把允许分享的源码按这个相对路径放进 `sources`。只有与页面记录对应的文件会被完整嵌入，同一路径只存一份。没有提供内容的文件仍保留原链接。
+`project_path()` 统一路径分隔符并去掉 `./`，保留未编码的文件名。它只检查路径文本，不读取磁盘。把允许分享的源码按这个相对路径放进 `sources`。只有与页面记录对应的文件会被完整嵌入，同一路径只存一份。`html_index` 会尝试从内嵌源码里补全缺失的行号。没有提供内容的文件仍保留原链接。
 
 ```mbt check
 ///|

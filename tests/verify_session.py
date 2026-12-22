@@ -109,6 +109,17 @@ def verify_sessions(command, examples):
         with Session(command, examples / "demo.jsonl", "--input-format", "json") as service:
             reply = service.request({"id": "json", "name": "parse", "fields": {"file": ""}})
             assert [t["kind"] for t in reply["items"]] == ["function", "function"]
+        path.write_bytes(b'{"_type":"tag","name":"test","path":"file.c","pattern":"/^test$/"}\n')
+        source = Path(tmp) / "file.c"
+        source.write_bytes(b"test\n")
+        with Session(command, path, "--input-format", "json", "--resolve-sources", tmp) as service:
+            request = {"name": "test"}
+            assert service.request(request)["items"][0]["line"] == 1
+            source.write_bytes(b"\r\ntest\r\n")
+            assert service.request(request)["items"][0]["line"] == 1
+            assert service.request({"op": "reload"})["definitions"] == 1
+            assert service.request(request)["items"][0]["line"] == 2
+            assert service.request(dict(request, full=True))["items"][0]["fields"] == {}
         path.write_bytes(b"".join(f"x\t{i}.c\t{i}\tf\n".encode() for i in range(1, 1120)))
         with Session(command, path) as service:
             reply = service.request({"name": "x"})

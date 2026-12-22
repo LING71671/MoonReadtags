@@ -4,6 +4,8 @@
 priv struct Session {
   path : String
   format : InputFormat
+  directory : String?
+  mut resolver : Resolver?
   mut index : @readtags.Index
 }
 
@@ -37,10 +39,10 @@ fn[T : @json.FromJson] option(
 }
 
 ///|
-fn find_page(
-  index : @readtags.Index,
+async fn Session::find_page(
+  self : Session,
   request : Map[String, Json],
-) -> Map[String, Json] raise {
+) -> Map[String, Json] {
   guard option(request, "name") is Some(name) else {
     raise Failure("find requires a name")
   }
@@ -67,11 +69,15 @@ fn find_page(
     file?,
     fields?,
   )
-  let page = index.search(filter, offset~, limit~)
+  let page = self.index.search(filter, offset~, limit~)
   let items = if full {
     ToJson::to_json(page.items)
   } else {
-    ToJson::to_json(page.items.map(tag => tag.location()))
+    let positions = []
+    for tag in page.items {
+      positions.push(locate(tag, self.resolver))
+    }
+    ToJson::to_json(positions)
   }
   { "items": items, "has_more": Json::boolean(page.has_more) }
 }
@@ -111,11 +117,13 @@ async fn Session::respond(self : Session, bytes : Bytes) -> Json {
       }
     }
     match op {
-      "find" => find_page(self.index, request)
+      "find" => self.find_page(request)
       "stats" => { "stats": ToJson::to_json(self.index.stats()) }
       "reload" => {
         let next = read_index(self.path, self.format)
+        let resolver = resolver_for(self.directory)
         self.index = next
+        self.resolver = resolver
         { "definitions": ToJson::to_json(next.length()) }
       }
       _ => raise Failure("expected op find, stats or reload")
@@ -129,11 +137,23 @@ async fn Session::respond(self : Session, bytes : Bytes) -> Json {
 }
 
 ///|
-async fn serve(path : String, format : InputFormat) -> Unit {
+async fn serve(path : String, options : ArrayView[String]) -> Unit {
   guard path != "-" else {
     fail("serve needs a file, stdin is reserved for requests")
   }
-  let session = Session::{ path, format, index: read_index(path, format), }
+  let (format, directory) = match options {
+    ["--resolve-sources", path, .. rest] => (input_options(rest), Some(path))
+    ["--input-format", value, "--resolve-sources", path] =>
+      (input_format(value), Some(path))
+    _ => (input_options(options), None)
+  }
+  let session = Session::{
+    path,
+    format,
+    directory,
+    index: read_index(path, format),
+    resolver: resolver_for(directory),
+  }
   while @stdio.stdin.read_until(b"\n") is Some(bytes) {
     let response = session.respond(bytes)
     @stdio.stdout.text.write(response.stringify() + "\n")

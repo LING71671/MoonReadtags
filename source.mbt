@@ -117,10 +117,10 @@ pub fn Tag::project_path(self : Tag) -> String? {
 }
 
 ///|
-fn Tag::link(self : Tag, base : String) -> String? {
+fn Tag::link(self : Tag, base : String, line : Int32?) -> String? {
   guard self.project_path() is Some(path) else { return None }
   let segments = path.split("/").map(encode_segment).to_array()
-  let hint = match self.source_line() {
+  let hint = match line {
     None => ""
     Some(n) => "#L\{n}"
   }
@@ -131,5 +131,5 @@ fn Tag::link(self : Tag, base : String) -> String? {
 /// Create a source-browser link under a project root. Paths outside that root
 /// deliberately have no link.
 pub fn Tag::source_url(self : Tag, base : String) -> String? raise {
-  self.link(source_base(base))
+  self.link(source_base(base), self.source_line())
 }

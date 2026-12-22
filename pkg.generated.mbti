@@ -62,6 +62,10 @@ pub struct Report {
   by_kind : Map[String, Int32]
 }
 
+type Source
+pub fn Source::Source(String) -> Self
+pub fn Source::locate(Self, Tag) -> Location
+
 #derive(Eq, @json.ToJson)
 pub struct Tag {
   name : String

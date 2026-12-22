@@ -59,25 +59,37 @@ pub fn html_index(
     "<table><thead><tr><th>Symbol</th><th>Kind</th><th>Source</th></tr></thead><tbody>",
   )
   let files : Map[String, Int32] = Map([])
+  let indexes : Map[String, Source] = Map([])
   let templates = StringBuilder()
   for tag in tags {
     let name = escape_markup(tag.name)
     let kind = escape_markup(tag.kind)
-    let line = tag.source_line()
+    let document = if sources is Some(texts) &&
+      tag.project_path() is Some(path) &&
+      texts.get(path) is Some(text) {
+      Some((path, text))
+    } else {
+      None
+    }
+    let mut line = tag.source_line()
+    if line is None && document is Some((path, text)) {
+      if !indexes.contains(path) {
+        indexes[path] = Source(text)
+      }
+      line = indexes[path].locate(tag).line
+    }
     let label = escape_markup(tag.file) +
       (match line {
         None => ""
         Some(n) => ":\{n}"
       })
-    let source = match tag.link(root) {
+    let source = match tag.link(root, line) {
       None => label
       Some(url) =>
         "<a href=\"\{escape_markup(url)}\" rel=\"noreferrer\">\{label}</a>"
     }
     body.write_string("<tr><td>\{name}</td><td>\{kind}</td><td>\{source}")
-    if sources is Some(texts) &&
-      tag.project_path() is Some(path) &&
-      texts.get(path) is Some(text) {
+    if document is Some((path, text)) {
       let id = match files.get(path) {
         Some(id) => id
         None => {

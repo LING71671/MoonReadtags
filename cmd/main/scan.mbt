@@ -39,6 +39,7 @@ priv struct Search {
   locations : Bool
   html : String?
   embed : String?
+  resolve : String?
   sorted : (Bytes, Bool)?
 }
 
@@ -61,6 +62,7 @@ fn parse_options(
   let mut locations = false
   let mut html = None
   let mut embed = None
+  let mut resolve = None
   let mut fast = false
   while !opts.is_empty() {
     match opts {
@@ -105,6 +107,13 @@ fn parse_options(
         html = Some(base)
         opts = rest
       }
+      ["--resolve-sources", directory, .. rest] => {
+        guard !directory.is_empty() && resolve is None else {
+          fail("--resolve-sources expects one source directory")
+        }
+        resolve = Some(directory)
+        opts = rest
+      }
       ["--embed-sources", directory, .. rest] => {
         guard !directory.is_empty() && embed is None else {
           fail("--embed-sources expects one source directory")
@@ -141,6 +150,9 @@ fn parse_options(
   guard !locations || html is None else {
     fail("--locations requires JSON or JSONL output")
   }
+  guard resolve is None || locations else {
+    fail("--resolve-sources requires --locations or serve")
+  }
   guard !fast || (!all && !ignore_case) else {
     fail("--sorted requires case-sensitive find")
   }
@@ -166,6 +178,7 @@ fn parse_options(
       locations,
       html,
       embed,
+      resolve,
       sorted,
     },
   )
@@ -206,6 +219,10 @@ async fn consume(
   let counts = @readtags.Counter()
   let results = []
   let locations = []
+  let resolver = match search {
+    Some(options) => resolver_for(options.resolve)
+    None => None
+  }
   let mut skipped = 0
   let mut written = 0
   let block = StringBuilder()
@@ -245,7 +262,7 @@ async fn consume(
           }
           if options.jsonl {
             let encoded = if options.locations {
-              ToJson::to_json(tag.location()).stringify()
+              ToJson::to_json(locate(tag, resolver)).stringify()
             } else {
               ToJson::to_json(tag).stringify()
             }
@@ -258,7 +275,7 @@ async fn consume(
               size = 0
             }
           } else if options.locations {
-            locations.push(tag.location())
+            locations.push(locate(tag, resolver))
           } else {
             results.push(tag)
           }

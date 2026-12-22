@@ -1,8 +1,6 @@
 ///|
 let viewer_style =
-  #|button{font:600 13px/1.4 system-ui,sans-serif;color:#065f54;border:1px solid #9bc6be;background:#f4fcfa;border-radius:6px;padding:5px 10px;cursor:pointer}
-  #|button:hover:enabled{background:#d9f4ed}button:focus-visible{outline:3px solid #2b7bca;outline-offset:2px}
-  #|button:disabled{opacity:.48;cursor:default}.code{float:right;margin-left:6px;padding:2px 9px}
+  #|.code{float:right;margin-left:6px;padding:3px 10px}dialog:not([open]){display:none}
   #|dialog{width:min(940px,94vw);max-width:94vw;max-height:92vh;padding:0;border:0;border-radius:12px;color:inherit;box-shadow:0 24px 80px #08142455}
   #|dialog::backdrop{background:#0d2334aa}dialog header,dialog footer{display:flex;align-items:center;gap:12px;margin:0;padding:16px 20px}
   #|dialog header{background:#183246;color:white;flex-wrap:nowrap}dialog h2{margin:0 0 3px;font:600 19px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
@@ -11,7 +9,7 @@ let viewer_style =
   #|#code span::before{position:sticky;left:0;display:inline-block;width:5em;content:attr(data-n);color:#607386;background:#eef2f5;padding-right:12px;text-align:right;margin-right:16px;user-select:none}
   #|#code .hit{background:#fff1b8;color:#352a04}#code .hit::before{background:#ffdb69;color:#493200;font-weight:700}
   #|dialog footer{flex-wrap:wrap;border-top:1px solid #dee5e9}#range{margin-right:auto;font-variant-numeric:tabular-nums;color:#41556a}
-  #|@media(max-width:650px){.code{display:block;float:none;margin:5px 0 0}dialog header,dialog footer{gap:8px;padding:12px}#range{width:100%}#code{font-size:12px}#code span::before{width:4em;margin-right:10px}}
+  #|@media(max-width:650px){.code{float:none;margin:5px 0 0;min-height:38px;min-width:62px}.code:not([hidden]){display:block}dialog header,dialog footer{gap:8px;padding:12px}dialog button{min-height:38px}#range{width:100%}#code{font-size:12px}#code span::before{width:4em;margin-right:10px}}
 
 ///|
 /// Source text lives in escaped, inert templates outside the rows. Bound the
@@ -19,13 +17,14 @@ let viewer_style =
 let viewer_panel =
   #|<dialog id="viewer" aria-labelledby="symbol">
   #| <header><div><h2 id="symbol"></h2><div id="path"></div></div><form method="dialog"><button autofocus>Close</button></form></header>
-  #| <pre id="code" tabindex="0" aria-label="Source code"><code></code></pre>
+  #| <pre id="code" role="region" tabindex="0" aria-label="Source code"><code></code></pre>
   #| <footer><span id="range" aria-live="polite"></span><button id="earlier">Earlier</button><button id="definition">Definition</button><button id="later">Later</button></footer>
   #|</dialog>
   #|<script>
   #|(()=>{
   #| const byId=id=>document.getElementById(id);
   #| const viewer=byId('viewer'), code=byId('code'), lines=code.firstElementChild;
+  #| if(typeof viewer.showModal!=='function'){document.querySelectorAll('button.code').forEach(b=>b.hidden=true);return}
   #| const earlier=byId('earlier'), later=byId('later'), definition=byId('definition');
   #| const pageSize=100;
   #| let source=[], target=0, start=0;
@@ -56,7 +55,7 @@ let viewer_panel =
   #|   const button=event.target.closest('button.code');
   #|   if(!button)return;
   #|   const cells=button.closest('tr').cells;
-  #|   byId('symbol').textContent=cells[0].textContent;
+  #|   byId('symbol').textContent=cells[0].firstChild.textContent;
   #|   byId('path').textContent=cells[2].querySelector('a').textContent;
   #|   source=byId(button.dataset.doc).content.textContent.split('\n');
   #|   if(source[source.length-1]==='')source.pop();
@@ -65,6 +64,6 @@ let viewer_panel =
   #|   viewer.showModal();
   #|   locate();
   #| });
-  #| viewer.addEventListener('close',()=>{source=[];lines.replaceChildren()});
+  #| viewer.addEventListener('close',()=>{if(!viewer.open){source=[];lines.replaceChildren()}});
   #|})();
   #|</script>

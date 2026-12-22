@@ -39,6 +39,23 @@ test "offline source is escaped and only included for matched project paths" {
 }
 
 ///|
+test "HTML exposes escaped signatures, qualified scopes and language" {
+  let traditional = @readtags.parse(
+    "open\tfile.cc\t9;\"\tm\tclass:IO<File>\tsignature:(int flags)\tlanguage:C++\nclose\tfile.cc\t18;\"\tm\tscope:class:File",
+  )
+  let html = @readtags.html_index(traditional, ".")
+  assert_true(html.contains("C++ · class IO&lt;File&gt;"))
+  assert_true(html.contains("class:File"))
+  assert_true(html.contains("<span class=\"signature\">(int flags)</span>"))
+  let json =
+    #|{"_type":"tag","name":"open","path":"file.cc","kind":"method","scopeKind":"class","scope":"IO","signature":"()</span><script>bad()</script>"}
+  let page = @readtags.html_index(@readtags.parse_jsonl(json), ".")
+  assert_true(page.contains("class IO"))
+  assert_true(page.contains("()&lt;/span&gt;&lt;script&gt;bad()"))
+  assert_false(page.contains("<script>bad()"))
+}
+
+///|
 test "source line numbers survive native text mode newline translation" {
   let tags = @readtags.parse("second\tx.c\t2\tv")
   let page = @readtags.html_index(tags, ".", sources={

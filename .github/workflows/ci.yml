@@ -80,3 +80,6 @@ jobs:
         run: |
           python3 tests/verify_cli.py --zlib _build/zlib
           python3 tests/verify_cli.py --zlib _build/zlib --binary _build/native/release/build/cmd/main/main.exe
+
+      - name: Exercise the offline index in Chromium at two viewport sizes
+        run: python3 tests/verify_browser.py

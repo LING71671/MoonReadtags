@@ -52,6 +52,11 @@ jobs:
           moon build --target wasm --deny-warn
           moon build --target native --release --deny-warn
 
+      - name: Test the packaged library in an independent consumer
+        run: |
+          moon package
+          python3 tests/verify_install.py --local --native
+
       - name: Install reference tools
         run: |
           sudo apt-get update

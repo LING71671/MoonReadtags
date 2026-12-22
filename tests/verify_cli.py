@@ -279,6 +279,11 @@ if not __debug__:
 if not BINARY.is_file():
     raise SystemExit(f"Build the selected CLI first. Missing file {BINARY}")
 
+manifest = (ROOT / "moon.mod").read_text(encoding="utf-8")
+version = re.search(r'^version = "([^"]+)"$', manifest, re.MULTILINE)[1]
+assert run("--version").strip() == run("-V").strip() == f"MoonReadtags {version}"
+assert f"moon add LING71671/readtags@{version}" in (ROOT / "README.md").read_text(encoding="utf-8")
+
 
 # Compare the shipped source locations against Ctags, including two private
 # functions with the same name. The demo contains functions and structs only.

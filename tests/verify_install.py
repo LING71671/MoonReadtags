@@ -6,11 +6,35 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
+
+
+def stage_package(root, workspace, release):
+    version = release.split("@")[1]
+    package = root / "_build" / "publish" / f"LING71671-readtags-{version}.zip"
+    if not package.is_file():
+        raise SystemExit(f"Run moon package first. Missing {package.name}")
+    required = {"moon.mod", "moon.pkg", "LICENSE", "README.md", "API.mbt.md", "PROTOCOL.md",
+                "CHANGELOG.md", "pkg.generated.mbti", "cmd/main/moon.pkg", "examples/demo.jsonl",
+                "examples/neovim.lua", "tests/verify_session.py", "tests/browser_checks.js"}
+    with ZipFile(package) as archive:
+        names = set(archive.namelist())
+        if not required.issubset(names):
+            raise SystemExit(f"Missing package files: {sorted(required - names)}")
+        for name in names:
+            path = Path(name)
+            if (path.is_absolute() or path.drive or name in {"moon-local.ps1", "AGENTS.md"}
+                    or any(part.startswith(".") or part == "_build" for part in path.parts)):
+                raise SystemExit(f"Unexpected local path in package: {name}")
+            if archive.read(name) != (root / path).read_bytes():
+                raise SystemExit(f"Out-of-date packaged file: {name}")
+        archive.extractall(workspace / "release")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native", action="store_true", help="also run the native backend")
+    parser.add_argument("--local", action="store_true", help="test the local moon package archive")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     readme = (root / "README.md").read_text(encoding="utf-8")
@@ -23,24 +47,32 @@ def main():
         raise SystemExit("Expected an installation command, test imports and runnable examples.")
 
     with tempfile.TemporaryDirectory(prefix="readtags-consumer-") as folder:
-        project = Path(folder)
+        workspace = Path(folder)
+        project = workspace / "consumer"
+        project.mkdir()
 
         def moon(*command):
             subprocess.run(["moon", *command], cwd=project, check=True, timeout=120)
 
-        (project / "moon.mod").write_text(
-            'name = "local/readtags_smoke"\nversion = "0.1.0"\npreferred_target = "wasm"\n',
-            encoding="utf-8",
-        )
+        manifest = 'name = "local/readtags_smoke"\nversion = "0.1.0"\npreferred_target = "wasm"\n'
+        if args.local:
+            stage_package(root, workspace, release[1])
+            manifest += f'import {{\n  "{release[1]}",\n}}\n'
+        (project / "moon.mod").write_text(manifest, encoding="utf-8")
         (project / "moon.pkg").write_text(imports[1], encoding="utf-8")
         (project / "examples_test.mbt").write_text("\n".join(intro + usage), encoding="utf-8")
-        moon("add", release[1])
+        if args.local:
+            subprocess.run(["moon", "work", "init", "release", "consumer"],
+                           cwd=workspace, check=True, timeout=30)
+        else:
+            moon("add", release[1])
         moon("tree")
         moon("check", "--deny-warn")
-        moon("test", "--target", "wasm", "--deny-warn")
+        moon("test", "examples_test.mbt", "--target", "wasm", "--deny-warn")
         if args.native:
-            moon("test", "--target", "native", "--deny-warn")
-        print(f"PASS: {len(intro) + len(usage)} examples using {release[1]} from Mooncakes.")
+            moon("test", "examples_test.mbt", "--target", "native", "--deny-warn")
+        source = "the local package" if args.local else "Mooncakes"
+        print(f"PASS: {len(intro) + len(usage)} examples using {release[1]} from {source}.")
 
 
 if __name__ == "__main__":

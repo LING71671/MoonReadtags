@@ -1,13 +1,20 @@
 # MoonReadtags · Universal Ctags 符号查询
 
-MoonReadtags 用 MoonBit 读取 Universal Ctags 索引，按文件、种类和名称筛选同名定义。编辑器可以用结果跳转和补全，文档工具可以生成一份可离线搜索和阅读源码的 HTML 页面。
+MoonReadtags 用 MoonBit 读取 Universal Ctags 的传统 tags 文件和 JSON Lines 索引。可以从多个同名定义中找到当前文件的函数，让编辑器复用同一份索引做补全，或把代码库导出为可离线搜索和阅读的 HTML 页面。
+
+| 任务 | 推荐入口 |
+| --- | --- |
+| 在 MoonBit 里查询 | [库调用示例](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/API.mbt.md) |
+| 从终端查找定义 | [命令行示例](#在仓库中运行命令行工具) |
+| 在编辑器里反复查询 | [标准输入输出协议](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/PROTOCOL.md) |
+| 制作单文件源码页 | [zlib 示例](#在单个-html-文件中离线阅读源码) |
 
 ## 在 MoonBit 项目中使用
 
-在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.1.0)。对应的源码保存在签名标签 [v0.1.0](https://github.com/LING71671/MoonReadtags/tree/v0.1.0)。
+在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.2.0)。[v0.2.0 源码](https://github.com/LING71671/MoonReadtags/tree/v0.2.0) 和[版本说明](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/CHANGELOG.md) 可在 GitHub 查阅。
 
 ```sh
-moon add LING71671/readtags@0.1.0
+moon add LING71671/readtags@0.2.0
 ```
 
 在普通 `.mbt` 文件中使用时，将 `"LING71671/readtags"` 加入调用方 `moon.pkg` 的 `import` 列表。如果仅在黑盒测试里试用，使用下面的测试专用导入即可避免未使用依赖的警告。
@@ -30,7 +37,21 @@ test "find the definition in query.c" {
 }
 ```
 
-[MoonBit 调用示例](https://github.com/LING71671/MoonReadtags/blob/main/API.mbt.md) 还演示了如何按扩展字段过滤、逐行收集补全候选和生成离线页面。这些示例均由 `moon test` 执行。
+一次查询可以直接用 `query`。连续查询时，可以用 `Index` 按名称建立索引，按过滤后的匹配项分页，保留同名定义在输入中的顺序。
+
+```mbt check
+///|
+test "complete function names in pages" {
+  let index = @readtags.Index(@readtags.parse(
+    "parse\ta.c\t5\tf\nParser\ta.h\t3\ts\nparse_url\tb.c\t7\tf",
+  ))
+  let filter = @readtags.Filter("PAR", prefix=true, ignore_case=true, kind="f")
+  let page = index.search(filter, limit=1)
+  assert_eq(page.items[0].name, "parse")
+  assert_true(page.has_more)
+  assert_eq(index.search(filter, offset=1).items[0].name, "parse_url")
+}
+```
 
 ## 在仓库中运行命令行工具
 
@@ -49,6 +70,22 @@ moon run cmd/main -- list examples/demo.tags --html . > examples/symbols.html
 
 最后一条命令创建 `examples/symbols.html`。用浏览器打开，按 `/` 聚焦搜索框，输入 `parse query.c`，将种类选为 `f`。表中应只剩 `src/query.c:9`。在搜索框里按 `Esc` 清空条件。
 
+### 读取 JSON Lines 索引
+
+```sh
+moon run cmd/main -- stats examples/demo.jsonl --input-format json
+moon run cmd/main -- find examples/demo.jsonl par --input-format json --prefix --kind function --locations --jsonl
+```
+
+`--input-format json` 读取 [Ctags JSON Lines](https://docs.ctags.io/en/latest/man/ctags-json-output.5.html)，`--jsonl` 控制查询结果逐行输出。两者可以单独使用。Ctags JSON 使用 `path`、`pattern` 等字段，函数类型通常写作 `function`。MoonReadtags 的结果使用 `file`、`address` 等字段，两种格式的字段名不同。
+
+生成这类索引需要带 `+json` 的 Universal Ctags。下面的命令在仓库根目录执行，会附上行号、语言和签名。
+
+```sh
+ctags --options=NONE --output-format=json --fields=+nlS -f _build/functions.jsonl examples/src/config.c examples/src/query.c examples/src/url.c
+moon run cmd/main -- list _build/functions.jsonl --input-format json --kind function --field file=
+```
+
 ## 在编辑器中跳转和补全
 
 加上 `--locations` 可得到精简的 JSON 记录。名称、文件及类型保持原值，`line` 是从 1 开始的整数。只有搜索模式时省略 `line`，编辑器可继续展示候选。该选项可以与 `--jsonl` 合用。
@@ -63,6 +100,20 @@ moon run cmd/main -- find examples/demo.tags par --prefix --ignore-case --kind f
 {"name":"parse_url","file":"src/url.c","kind":"f","line":5}
 ```
 
+### 保持进程运行
+
+运行 `moon run cmd/main -- serve examples/demo.tags`，在同一个终端逐行输入以下请求。进程会依次返回当前文件的定义、前两个补全候选和索引统计。关闭标准输入即可退出。
+
+```jsonl
+{"id":1,"name":"parse","file":"src/query.c"}
+{"id":2,"name":"par","prefix":true,"ignore_case":true,"kind":"f","limit":2}
+{"id":3,"op":"stats"}
+```
+
+索引改变后输入 `{"op":"reload"}`。若新文件读取或解析失败，仍可继续查询旧索引。请求字段、返回值和错误处理详见[协议说明](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/PROTOCOL.md)。
+
+### 在 Neovim 中试用
+
 [Neovim 示例](examples/neovim.lua) 使用 Neovim 0.12.2 测试，只为当前缓冲区注册命令和插入模式按键，无需安装插件。从仓库根目录启动。
 
 ```sh
@@ -71,10 +122,10 @@ nvim -u NONE examples/src/query.c
 ```
 
 1. 输入 `:luafile examples/neovim.lua`，再输入 `:ReadtagsDefinition parse`。光标会跳到当前文件第 9 行。省略名称时使用光标下的单词。
-2. 在新行输入 `PaR`，依次按 `Ctrl-X`、`Ctrl-U`。菜单保留两个来自不同文件的 `parse` 和一个 `parse_url`，可用 `Ctrl-N`、`Ctrl-P` 切换。用 `:q!` 退出示例并放弃临时输入。
-3. 要自动验证，在终端运行 `nvim --headless -u NONE -i NONE -n -l tests/verify_neovim.lua`。它检查两个源文件的跳转位置、候选菜单和实际插入的文字。
+2. 在新行输入 `PaR`，依次按 `Ctrl-X`、`Ctrl-U`。菜单保留两个来自不同文件的 `parse` 和一个 `parse_url`，可用 `Ctrl-N`、`Ctrl-P` 切换。
+3. 按 `Esc` 回到普通模式。`:ReadtagsReload` 重载索引，`:ReadtagsStop` 结束子进程。下次查询会自动重启。隐藏或卸载当前缓冲区时也会结束子进程。用 `:q!` 退出并放弃临时输入。
 
-示例使用随仓库提供的小型索引，同步调用 Wasm 命令行工具。跳转仅在当前文件有唯一、有效的匹配行时执行。完整应用可以异步调用原生程序，或直接复用 MoonBit 库。
+示例复用一个 Wasm 子进程，同步等待每次请求，超时为 5 秒。跳转仅在当前文件有唯一、有效的匹配行时执行。大型编辑器插件可以异步调用原生程序，或直接复用 MoonBit 库。
 
 ### 按扩展字段消除歧义
 
@@ -85,6 +136,17 @@ moon run cmd/main -- find examples/sorted.tags parse --sorted --field language=C
 ```
 
 `list` 和 `find` 支持重复使用 `--field KEY=VALUE`，每个键只能指定一次。所有条件都须满足，随后才应用分页。值按解码后的文本精确匹配，`--ignore-case` 只影响符号名。缺少字段时不会命中。例如，`--field file=` 只选出带空值 `file:` 标记的文件局部符号，`--file PATH` 则按源文件路径过滤。匹配种类请使用 `--kind`。生成索引时可用 `ctags --fields=+ln` 加入语言和行号。
+
+### 从搜索模式定位到行
+
+有些索引只有搜索地址。下面的命令为示例源文件生成不带 `line` 字段的索引，使用折叠排序进行查询，再从源码补全第 9 行。
+
+```sh
+ctags --options=NONE --fields=-n --excmd=pattern --sort=foldcase -f _build/pattern.tags examples/src/query.c
+moon run cmd/main -- find _build/pattern.tags PARSE --sorted --ignore-case --locations --resolve-sources .
+```
+
+`--resolve-sources DIR` 只在需要补全行号时读取当前页涉及的源码，根目录应与索引中的相对路径对应。完整行 `/^…$/` 和截断前缀 `/^…/` 都按字面匹配。找不到或匹配多行时省略 `line`。该选项可用于 `--locations` 和 `serve`。内嵌源码的 HTML 会自动执行同样的定位。
 
 ## 在 zlib 里查找 deflateInit2_
 
@@ -110,27 +172,30 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib/blob/v1.3.1 --embed-sources _build/zlib > _build/zlib-offline.html
 ```
 
-打开 `_build/zlib-offline.html`，搜索 `deflateInit2_ deflate.c`，种类选 `f`。点击 **Code** 在页面内查看高亮的第 379 行。每页显示 100 行，点击 **Definition** 回到定义，按 `Esc` 关闭源码并保留筛选条件。缺少行号或行号超出文件范围时，页面会提示原因。
+打开 `_build/zlib-offline.html`，搜索 `deflateInit2_ deflate.c`，种类选 `f`。点击 **Code** 查看高亮的第 379 行。每页显示 100 行，点击 **Definition** 回到定义，按 `Esc` 关闭源码并保留筛选条件。缺少行号或行号超出文件范围时，页面会提示原因。
+
+搜索也会匹配索引里的函数签名、语言和作用域。按 `/` 聚焦搜索框，只剩一条带源码的结果时可按回车打开。点击 **Reset** 清空条件。
 
 **分享前请核对文件内容和分发许可。** 默认页面只包含索引和链接。启用内嵌后，筛选和分页决定选中哪些文件，每个文件的**全部内容**都会写入页面，包括未命中的代码和注释。只对可信索引和源码目录使用此选项。命令行按规范化后的相对路径去重，接受总计不超过 16 MiB 的 UTF-8 普通文件。遇到绝对路径、`..`、符号链接、缺失文件或含 NUL 的内容时会报错并停止生成。
 
 ## 行为与边界
 
-- 读取以制表符分隔的传统 tags 文件。`list`、`find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。`--offset` 跳过指定数量的匹配记录，`--limit` 限制返回条数，`-` 表示标准输入。
+- 默认读取传统 tags 文件。`list`、`find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。`--offset` 跳过指定数量的匹配记录，`--limit` 限制返回条数。`list`、`find` 和 `stats` 可用 `-` 从标准输入读取索引。
 - 识别 `!_TAG_OUTPUT_MODE` 与 `!_TAG_OUTPUT_FILESEP`，按生产者声明处理扩展转义，同时保留 Windows 路径。地址只作为数据返回，绝不执行 Ex 命令。
 - 默认顺序扫描至文件末尾，检查格式后才写出 JSON 数组或 HTML。结果集占用内存，查大文件时可限制页长。`--jsonl` 分批输出，每行一个对象，遇到后续格式错误时可能已输出前面的记录。`stats` 统计不同名称和路径时需要保留去重集合。
-- `find --sorted` 只适用于带 `!_TAG_FILE_SORTED` 值 `1` 的可定位文件，使用字节顺序二分查找。它信任生成器的排序声明，跳过未访问区域。适合区分大小写的英文标识符和前缀，支持数字与 `_.$:-`。大小写折叠排序、非 ASCII 名称和完整校验请省略此选项。
+- `find --sorted` 支持传统索引的 `!_TAG_FILE_SORTED` 值 `1`（字节序）和 `2`（折叠序）。与 `--ignore-case` 合用时需要值 `2`。它信任生成器的排序声明，跳过未访问区域。查询名称限 ASCII 字母、数字与 `_.$:-`。处理非 ASCII 大小写、JSON 输入或需要完整校验时请省略 `--sorted`。
 - `--html .` 按 HTML 文件所在目录创建相对链接，须把页面放在源码根目录才能打开对应文件。也可传入某个版本的 HTTPS 源码目录，例如 `https://github.com/madler/zlib/blob/v1.3.1`。绝对路径和含 `..` 的路径只显示文字。示例链接指向随附的 C 文件，本地浏览器是否定位到行号取决于其对 `#L` 锚点的支持。
-- 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。只有搜索模式时，链接指向文件。
-- 输入应是 UTF-8 的传统 tags 文本。JSON Lines 仅作为输出格式，暂不解析 Emacs TAGS。
+- 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。没有可靠行号时，链接指向文件。
+- `--resolve-sources` 与 `--embed-sources` 采用相同的路径和 16 MiB 总量限制。只对可信索引和目录启用。常驻进程按需缓存已读源码的行索引，成功重载后清空缓存。
+- 输入应为 UTF-8。Ctags JSON 每行应为一个带 `_type` 的对象，`ptag` 会被跳过，普通记录需要非空 `name` 和 `path`。扩展字段支持字符串、整数和布尔值。暂不解析 Emacs TAGS。
 
-完整命令帮助可用 `moon run cmd/main -- help` 查看。无效参数或输入返回非零退出码，错误写入标准错误流。
+可用 `moon run cmd/main -- help` 查看命令帮助，`moon run cmd/main -- --version` 查看版本。无效的启动参数或索引输入会导致非零退出码，错误写入标准错误流。`serve` 启动后的单次请求错误通过响应返回。
 
 ## 如何验证
 
 单元测试和文档示例仅需 MoonBit。命令行对照测试还需要 Python 3、Universal Ctags 和随它提供的 `readtags`，三者均需在 PATH 中。若系统使用 `python3` 命令，请替换下文的 `python`。
 
-要验证发布版的安装步骤，联网运行 `python tests/verify_install.py`。它在临时目录建立独立模块，从 Mooncakes 安装上文指定的版本，并用该版本运行 README 和 API 文档中的示例。加上 `--native` 会同时验证 Wasm 和原生后端。
+要验证发布版的安装步骤，联网运行 `python tests/verify_install.py`。它在临时目录建立独立模块，从 Mooncakes 安装上文指定的版本，并运行 README 和 API 文档中的示例。加上 `--native` 会同时验证 Wasm 和原生后端。发布前可先执行 `moon package`，再运行 `python tests/verify_install.py --local` 检查本地压缩包。
 
 要验证本地源码和命令行工具，运行以下命令。
 
@@ -142,7 +207,14 @@ moon build --target wasm --deny-warn
 python tests/verify_cli.py
 ```
 
-脚本为两个临时 C 文件生成索引，将列举、精确匹配、前缀匹配和忽略大小写查询的结果与 `readtags` 对照。另有覆盖跨块长字段、UTF-8、CRLF、重复名称、BOM 和分页的用例。
+脚本为临时 C 文件生成索引，将列举、精确匹配、前缀匹配和忽略大小写查询的结果与 `readtags` 对照。另有覆盖跨块长字段、UTF-8、CRLF、重复名称、BOM、分页和进程重载的用例。
+
+可再用 Neovim 0.12.2 和本机 Chrome 或 Chromium 验证交互。浏览器脚本也接受 `--browser` 指定可执行文件。
+
+```sh
+nvim --headless -u NONE -i NONE -n -l tests/verify_neovim.lua
+python tests/verify_browser.py
+```
 
 如已下载上面的 zlib 源码，可再运行以下命令。脚本在临时目录里生成索引，不改动源码。它核对统计和源码链接，并对 `deflate`、`inflate`、`gz`、`adler`、`crc`、`zlib` 六组前缀检查顺序扫描与二分查找的完整结果是否一致，再与 `readtags` 对照名称、文件及顺序。
 
@@ -158,7 +230,7 @@ moon build --target native --release --deny-warn
 python tests/verify_cli.py --binary ./_build/native/release/build/cmd/main/main.exe
 ```
 
-传入 `--zlib _build/zlib` 时，验证脚本还会核对内嵌的 41 份源码与本地 zlib 文件，检查每个 **Code** 按钮的目标文件和行号。换行符按平台统一后比较。
+传入 `--zlib _build/zlib` 时，验证脚本还会核对内嵌的 41 份源码与每个 **Code** 按钮的目标位置，随后移除显式行号，检查从源码恢复的位置是否正确。换行符按平台统一后比较。
 
 [GitHub Actions 工作流](https://github.com/LING71671/MoonReadtags/blob/main/.github/workflows/ci.yml) 在主分支推送和拉取请求时检查格式、警告及生成的接口文件，并在两个后端运行测试和 zlib 对照。也可以手动触发。
 
@@ -167,10 +239,12 @@ python tests/verify_cli.py --binary ./_build/native/release/build/cmd/main/main.
 完成上面的原生 release 构建后，运行以下命令。测试只需 Python 标准库，使用临时目录，不依赖 zlib 或 Ctags。
 
 ```sh
-python tests/bench_lookup.py --repeat 5
+python tests/bench_lookup.py --repeat 5 --session
 ```
 
 脚本生成 25 万条按名称排序的记录，每个名称有四处定义。三组查询分别返回 4 条同名定义、跳过前 4 条后的 20 条前缀匹配和空结果。每组检查预期地址和两种模式的输出字节。两种模式各预热一次，随后交替运行，报告包含进程启动、读取和输出在内的耗时中位数，单位为毫秒。文件缓存和系统负载会影响结果。顺序扫描还会校验剩余记录，`--sorted` 则依赖正确的排序声明。
+
+`--session` 另外测量 `serve` 从启动到首次返回结果的耗时，再单独报告同一进程内各组请求的耗时中位数，包含标准输入输出通信和 JSON 解码。
 
 ## 参考与许可
 

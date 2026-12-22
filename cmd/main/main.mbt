@@ -1,10 +1,14 @@
 ///|
+let version = "0.2.0"
+
+///|
 let usage =
   #|MoonReadtags — query Universal Ctags indexes
   #|  list    TAGS [OPTIONS]
   #|  find    TAGS NAME [--prefix] [--ignore-case] [--sorted] [OPTIONS]
   #|  stats   TAGS [--input-format tags|json]
   #|  serve   TAGS [--input-format tags|json] [--resolve-sources DIR]
+  #|  --version
   #|serve loads a file once. Send find, stats or reload requests as JSON lines on stdin.
   #|--input-format tags|json reads traditional tags (default) or Ctags JSON Lines.
   #|Options: --kind KIND --file PATH --offset N --limit N --jsonl --locations
@@ -20,6 +24,7 @@ let usage =
 async fn run(args : ArrayView[String]) -> Unit {
   match args {
     [] | ["--help"] | ["-h"] | ["help"] => println(usage)
+    ["--version"] | ["-V"] => println("MoonReadtags \{version}")
     ["stats", path, .. options] => scan(path, input_options(options), None)
     ["serve", path, .. options] => serve(path, options)
     ["list", path, .. options] => {

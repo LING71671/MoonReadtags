@@ -189,7 +189,7 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 - `find --sorted` 支持传统索引的 `!_TAG_FILE_SORTED` 值 `1`（字节序）和 `2`（Ctags 的 ASCII 折叠序）。与 `--ignore-case` 合用时需要值 `2`。它信任生成器的排序声明，直接比较磁盘上的名称字节，跳过未访问区域。查询名称限 ASCII 字母、数字与 `_.$:-`。需要非 ASCII 大小写匹配、查询手工转义的标识符（如用 `\x41` 表示 `A`）、读取 JSON 或完整校验时请省略 `--sorted`。
 - `--html .` 按 HTML 文件所在目录创建相对链接，须把页面放在源码根目录才能打开对应文件。也可传入某个版本的 HTTPS 源码目录，例如 `https://github.com/madler/zlib/blob/v1.3.1`。绝对路径和含 `..` 的路径只显示文字。示例链接指向随附的 C 文件，本地浏览器是否定位到行号取决于其对 `#L` 锚点的支持。
 - 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。没有可靠行号时，链接指向文件。
-- `--resolve-sources` 与 `--embed-sources` 采用相同的路径和 16 MiB 总量限制。只对可信索引和目录启用。常驻进程按需缓存已读源码的行索引，成功重载后清空缓存。
+- `--resolve-sources` 与 `--embed-sources` 采用相同的路径和 16 MiB 总量限制。指定的根目录本身和索引路径中的各级目录、文件都不能是符号链接。仅使用可信、读取期间保持不变的源码树，根目录的上级路径也须可信。相对路径统一使用 `/` 分隔，跳过空段及 `.`，拒绝目录结尾、控制字符、冒号及以空格或点结尾的文件名或目录名，避免 Windows 路径别名。常驻进程按需缓存已读源码的行索引，成功重载后清空缓存。
 - 输入应为 UTF-8。Ctags JSON 每行应为一个带 `_type` 的对象，`ptag` 会被跳过，普通记录需要非空 `name` 和 `path`。扩展字段支持字符串、整数和布尔值。暂不解析 Emacs TAGS。
 
 可用 `moon run cmd/main -- help` 查看命令帮助，`moon run cmd/main -- --version` 查看版本。无效的启动参数或索引输入会导致非零退出码，错误写入标准错误流。`serve` 启动后的单次请求错误通过响应返回。

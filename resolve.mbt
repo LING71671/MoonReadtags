@@ -7,15 +7,29 @@ struct Source {
 }
 
 ///|
+/// Match HTML's newline handling. A lone CR must count as a newline both
+/// when recovering positions and when viewing the corresponding source.
+fn source_text(text : String) -> String {
+  let body = text.strip_prefix("\uFEFF").unwrap_or(text[:])
+  if body.contains_char('\r') {
+    body
+    .to_owned()
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+  } else {
+    body.to_owned()
+  }
+}
+
+///|
 /// Index a UTF-8 source file after decoding. Blank lines count towards line
 /// numbers but cannot identify a definition.
 pub fn Source::Source(text : String) -> Source {
   let lines : Map[String, Int32] = Map([])
   let mut number = 0
-  let body = text.strip_prefix("\uFEFF").unwrap_or(text[:])
-  for raw in body.split("\n") {
+  let body = source_text(text)
+  for line in body.split("\n") {
     number += 1
-    let line = raw.trim_end(chars="\r")
     if line.is_empty() {
       continue
     }

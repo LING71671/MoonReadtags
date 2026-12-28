@@ -10,6 +10,24 @@ priv struct SourceRoot {
 ///|
 async fn open_root(directory : String) -> SourceRoot {
   guard !directory.is_empty() else { fail("expected a source directory") }
+  // Inspect the selected directory before realpath follows a final link.
+  // Trailing separators and '/.' would otherwise cause lstat to follow it.
+  let mut entry = directory[:]
+  while true {
+    let trimmed = entry.trim_end(chars="/\\")
+    if trimmed.is_empty() || trimmed.has_suffix(":") {
+      break
+    }
+    if trimmed.has_suffix("/.") || trimmed.has_suffix("\\.") {
+      entry = trimmed[:trimmed.length() - 1]
+    } else {
+      entry = trimmed
+      break
+    }
+  }
+  guard @fs.kind(entry, follow_symlink=false) is Directory else {
+    fail("expected a source directory, not a symbolic link")
+  }
   let root = @fs.realpath(directory)
   guard @fs.kind(root) is Directory else { fail("expected a source directory") }
   let boundary = root

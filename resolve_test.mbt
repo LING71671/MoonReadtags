@@ -66,3 +66,13 @@ test "offline link, button and label use the same recovered position" {
   assert_true(html.contains("data-line=\"0\""))
   assert_false(@readtags.html_index(tags, ".").contains("#L2"))
 }
+
+///|
+test "mixed source line endings agree in the resolver and offline viewer" {
+  let text = "\uFEFFfirst\rsecond\r\nthird\nfourth"
+  let tags = @readtags.parse("x\ts.c\t/^third$/")
+  assert_eq(@readtags.Source(text).locate(tags[0]).line, Some(3))
+  let page = @readtags.html_index(tags, ".", sources={ "s.c": text })
+  assert_true(page.contains("data-line=\"3\""))
+  assert_true(page.contains(">first\nsecond\nthird\nfourth</template>"))
+}

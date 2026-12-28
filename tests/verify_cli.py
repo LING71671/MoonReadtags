@@ -277,6 +277,7 @@ def verify_embedded_sources():
         with (root / "big").open("wb") as f:
             f.truncate(16 * 1024 * 1024 + 1)
         rejected = ["../outside.c", "..\\outside.c", str(folder / "outside.c"),
+                    ".. /outside.c", "one.c/", "one.c/.", "one.c.", "one.c ",
                     "absent.c", "binary", "invalid", "big"]
         try:
             (root / "link.c").symlink_to(folder / "outside.c")
@@ -284,6 +285,14 @@ def verify_embedded_sources():
             pass  # Some Windows installations do not allow symlink creation.
         else:
             rejected.append("link.c")
+            (root / "inside.c").symlink_to(root / "one.c")
+            rejected.append("inside.c")
+            alias = folder / "alias"
+            alias.symlink_to(root, target_is_directory=True)
+            for directory in (alias, f"{alias}/", f"{alias}/."):
+                for mode in (args, resolve):
+                    assert run(*mode[:-1], directory, "--limit", "1", data=patterns, fail=True) == ""
+            print("PASS: source files and roots cannot be symbolic links.")
         for filename in rejected:
             data = index + f"bad\t{filename}\t1\tv\n".encode()
             assert run(*args, data=data, fail=True) == "", filename

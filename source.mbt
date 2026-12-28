@@ -72,17 +72,35 @@ fn source_base(base : String) -> String raise {
   if base == "." || base == "./" {
     return "."
   }
-  guard base.strip_prefix("https://") is Some(rest) else {
+  guard base.has_prefix("https://") else {
     fail("expected an HTTPS source root or '.'")
   }
-  let host = rest.split("/").to_array()[0]
-  guard !host.is_empty() && !host.contains_char('@') else {
-    fail("invalid HTTPS authority")
-  }
-  for ch in base {
-    if ch.is_whitespace() || ch.is_control() || "?#\\\"'<>".contains_char(ch) {
-      fail("invalid character in source root")
+  // Check the whole authority (including IPv6 and ports) and the percent
+  // escapes. Keep the caller's spelling of an already encoded path.
+  let wire = if base.find_by(c => !c.is_ascii()) is Some(_) {
+    let encoded = StringBuilder()
+    for c in base {
+      if c.is_control() || c.is_whitespace() {
+        fail("invalid character in source root")
+      } else if c.is_ascii() {
+        encoded.write_char(c)
+      } else {
+        encoded.write_string(encode_segment(c.to_string()[:]))
+      }
     }
+    encoded.to_string()
+  } else {
+    base
+  }
+  let parsed = @url.parse(wire)
+  guard parsed.host is Some(host) &&
+    !host.is_empty() &&
+    parsed.userinfo is None &&
+    parsed.query is None &&
+    parsed.fragment is None else {
+    fail(
+      "expected an HTTPS host and path without credentials, query or fragment",
+    )
   }
   base.trim_end(chars="/").to_owned()
 }
@@ -92,7 +110,10 @@ fn source_base(base : String) -> String raise {
 /// checks path syntax only. File readers must also check filesystem boundaries.
 pub fn Tag::project_path(self : Tag) -> String? {
   let normalized = self.file.replace_all(old="\\", new="/")
-  if normalized.has_prefix("/") || normalized.contains_char(':') {
+  if normalized.has_prefix("/") ||
+    normalized.contains_char(':') ||
+    normalized.has_suffix("/") ||
+    normalized.has_suffix("/.") {
     return None
   }
   for ch in normalized {
@@ -105,7 +126,8 @@ pub fn Tag::project_path(self : Tag) -> String? {
     if segment.is_empty() || segment == "." {
       continue
     }
-    if segment == ".." {
+    // Reject aliases that a Windows filesystem may silently trim.
+    if segment.has_suffix(".") || segment.has_suffix(" ") {
       return None
     }
     segments.push(segment.to_owned())

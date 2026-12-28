@@ -57,7 +57,8 @@ test "non-project paths stay unlinked" {
   for
     file in [
       "../outside.c", "sub/../../outside.c", "/tmp/file", "D:\\dir\\file", "//example.test/evil",
-      "data:text/html,test",
+      "data:text/html,test", ".", "./.", "name.c/", "name.c/.", ".. /file.c", "a./b.c",
+      "name.c ", "dir/line\u0007break",
     ] {
     let t = @readtags.parse("foo\t\{file}\t12")[0]
     assert_eq(t.project_path(), None)
@@ -68,9 +69,29 @@ test "non-project paths stay unlinked" {
   for
     base in [
       "javascript:invalid", "http://a", "https://", "https://a/b?q", "https://x@y",
+      "https://:443", "https://a:99999", "https://a:port", "https://[", "https://%00/",
+      "https://a/%xx", "https://user:pass@host/path", "https://a/#fragment", "https://a\\b",
+      "https://a/b c",
     ] {
     assert_true((Some(item.source_url(base)) catch { _ => None }) is None)
   }
+}
+
+///|
+test "HTTPS roots preserve encoded paths, IPv6 hosts and ports" {
+  let tag = @readtags.parse("foo\t./a?b.c\t9")[0]
+  assert_eq(
+    tag.source_url("https://[::1]:8443/r%20x/"),
+    Some("https://[::1]:8443/r%20x/a%3Fb.c#L9"),
+  )
+  assert_eq(tag.source_url("./"), Some("./a%3Fb.c#L9"))
+  assert_eq(
+    tag.source_url("https://example.org/目录"),
+    Some("https://example.org/目录/a%3Fb.c#L9"),
+  )
+  assert_true(
+    (Some(tag.source_url("https://x/不 合法")) catch { _ => None }) is None,
+  )
 }
 
 ///|

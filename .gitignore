@@ -10,3 +10,7 @@ __pycache__/
 .DS_Store
 .codex/
 moon-local.ps1
+examples/symbols.html
+uncovered.log
+*.key
+*.pem

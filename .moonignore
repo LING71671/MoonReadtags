@@ -1,7 +1,39 @@
+# Only module sources, documentation, licenses, examples and test tools.
+# A .moonignore in this directory takes precedence over .gitignore.
+*
+!/moon.mod
+!/moon.pkg
+!/pkg.generated.mbti
+!/*.mbt
+!/README.md
+!/API.mbt.md
+!/CHANGELOG.md
+!/PROTOCOL.md
+!/LICENSE
+!/UNICODE-LICENSE.txt
+!/cmd/
+!/cmd/main/
+!/cmd/main/moon.pkg
+!/cmd/main/pkg.generated.mbti
+!/cmd/main/*.mbt
+!/examples/
+!/examples/demo.tags
+!/examples/sorted.tags
+!/examples/demo.jsonl
+!/examples/neovim.lua
+!/examples/include/
+!/examples/include/*.h
+!/examples/src/
+!/examples/src/*.c
+!/tests/
+!/tests/*.py
+!/tests/*.js
+!/tests/*.lua
+!/tools/
+!/tools/generate_casefold.py
+
+# Never re-include local configuration or hidden files.
+.*
 .private/
-.moon/
-.env
-.env.*
-.codex/
 moon-local.ps1
 AGENTS.md

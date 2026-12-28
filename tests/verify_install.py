@@ -17,11 +17,22 @@ def stage_package(root, workspace, release):
     required = {"moon.mod", "moon.pkg", "LICENSE", "UNICODE-LICENSE.txt", "casefold_data.mbt",
                 "tools/generate_casefold.py", "README.md", "API.mbt.md", "PROTOCOL.md",
                 "CHANGELOG.md", "pkg.generated.mbti", "cmd/main/moon.pkg", "examples/demo.jsonl",
-                "examples/neovim.lua", "tests/verify_session.py", "tests/browser_checks.js"}
+                "cmd/main/cli_wbtest.mbt", "cmd/main/files_wbtest.mbt", "examples/demo.tags",
+                "examples/sorted.tags", "examples/neovim.lua", "tests/verify_session.py",
+                "tests/verify_cli.py", "tests/browser_checks.js", "tests/verify_install.py"}
     with ZipFile(package) as archive:
         names = set(archive.namelist())
+        if len(names) != len(archive.infolist()):
+            raise SystemExit("Duplicate path in package.")
         if not required.issubset(names):
             raise SystemExit(f"Missing package files: {sorted(required - names)}")
+        if (root / ".git").exists():
+            tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root)
+            expected = {p for p in tracked.decode("utf-8").split("\0")
+                        if p and p != "AGENTS.md" and not p.startswith(".")}
+            if names != expected:
+                raise SystemExit(f"Package differs from public source files. "
+                                 f"Missing {sorted(expected - names)}, extra {sorted(names - expected)}")
         for name in names:
             path = Path(name)
             if (path.is_absolute() or path.drive or name in {"moon-local.ps1", "AGENTS.md"}

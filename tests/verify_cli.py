@@ -121,6 +121,24 @@ def verify_foldcase(folder):
     print("PASS: foldcase searches agree with full scans and readtags, including '_' and mixed case.")
 
 
+def verify_pseudo_tags(folder):
+    path = folder / "all-metadata.tags"
+    source = "examples/src/query.c"
+    process("ctags", "--options=NONE", "--pseudo-tags=*", "--extras=+p", "--fields=+n",
+            "--sort=yes", "--language-force=C", "-f", path, source)
+    assert reference(path, "-l") == [["parse", source]]
+    # Some versions only emit this marker for JSON. Also exercise a traditional
+    # file with a non-TAG_ pseudo-tag before the sorting declaration.
+    if not path.read_bytes().startswith(b"!_JSON_OUTPUT_VERSION\t"):
+        path.write_bytes(b"!_JSON_OUTPUT_VERSION\t1.0\t/version/\n" + path.read_bytes())
+    assert json.loads(run("stats", path))["definitions"] == 1
+    args = ["find", path, "parse", "--locations"]
+    assert json.loads(run(*args, "--sorted")) == json.loads(run(*args)) == [
+        {"name": "parse", "file": source, "kind": "f", "line": 9}
+    ]
+    print("PASS: metadata before the sort declaration is excluded from counts and seeks.")
+
+
 def verify_source_links(page, root, sources, entries, path):
     """Check every offline button against the original C files and tag lines."""
     page = page.replace("\r\n", "\n")
@@ -415,6 +433,7 @@ with tempfile.TemporaryDirectory(prefix="readtags-") as temp:
     assert run("find", path, "defl", "--prefix", "--limit", "2","--sorted") == run("find", path, "defl", "--prefix", "--limit", "2")
     assert run("find", path, "A", "--sorted", "--ignore-case", fail=True) == ""
     verify_foldcase(folder)
+    verify_pseudo_tags(folder)
     for flag in ("0", "3", "x"):
         path.write_text(f"!_TAG_FILE_SORTED\t{flag}\t/not byte sorted/\nz\tz.c\t1\n", encoding="utf-8")
         assert run("find", path, "z", "--sorted", fail=True) == ""

@@ -14,10 +14,20 @@ fn nibble(b : Byte) -> Int32 raise {
 }
 
 ///|
-/// Escapes operate on UTF-8 bytes, not Unicode code points. The Ex address
-/// obeys different quoting rules and is deliberately never passed here.
-fn decode_field(field : StringView, decode : Bool) -> String raise {
-  if !decode || !field.contains("\\") {
+fn decoded_kind(value : StringView, universal : Bool) -> StringView raise {
+  if value.contains("\\") {
+    decode_field(value, universal)[:]
+  } else {
+    value
+  }
+}
+
+///|
+/// Field values use the traditional tab, CR, LF and backslash escapes.
+/// u-ctags adds control characters and hex bytes. Ex addresses use different
+/// quoting rules and are deliberately never passed here.
+fn decode_field(field : StringView, universal : Bool) -> String raise {
+  if !field.contains("\\") {
     return field.to_owned()
   }
   let bytes = @utf8.encode(field)
@@ -33,20 +43,22 @@ fn decode_field(field : StringView, decode : Bool) -> String raise {
     let code = bytes[i]
     i += 1
     match code {
-      b'x' => {
+      b'x' if universal => {
         guard i + 1 < bytes.length() else {
           fail("truncated hexadecimal escape")
         }
-        output.push((nibble(bytes[i]) * 16 + nibble(bytes[i + 1])).to_byte())
+        let byte = (nibble(bytes[i]) * 16 + nibble(bytes[i + 1])).to_byte()
+        guard byte != 0 else { fail("unexpected NUL escape") }
+        output.push(byte)
         i += 2
       }
       b't' => output.push(b'\t')
       b'n' => output.push(b'\n')
       b'r' => output.push(b'\r')
-      b'a' => output.push(7)
-      b'b' => output.push(8)
-      b'v' => output.push(11)
-      b'f' => output.push(12)
+      b'a' if universal => output.push(7)
+      b'b' if universal => output.push(8)
+      b'v' if universal => output.push(11)
+      b'f' if universal => output.push(12)
       b'\\' => output.push(b'\\')
       _ => {
         output.push(b)

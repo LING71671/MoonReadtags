@@ -56,13 +56,13 @@ async fn lower_bound(
   let mut foldcase = None
   let mut lo = 0L
   while stream.read_until(b"\n", include_delimiter=true) is Some(line) {
-    let raw = @utf8.decode(line).trim_end(chars="\r\n")
+    let raw = @utf8.decode(line, ignore_bom=false).trim_end(chars="\r\n")
     let text = if lo == 0L {
       raw.strip_prefix("\uFEFF").unwrap_or(raw)
     } else {
       raw
     }
-    if !text.has_prefix("!_TAG_") && !text.is_empty() {
+    if !text.has_prefix("!_") && !text.is_empty() {
       break
     }
     if text.has_prefix("!_TAG_FILE_SORTED\t") {

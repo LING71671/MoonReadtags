@@ -68,17 +68,19 @@ fn parse_entry(
       continue
     }
     match part.split_once(":") {
-      Some((key, value)) =>
+      Some((key, value)) => {
+        guard !key.is_empty() else { fail("missing extension field name") }
         if key == "kind" {
-          kind = value
+          kind = decoded_kind(value, universal)
         } else if fields is Some(map) {
           map[key.to_owned()] = decode_field(value, universal)
         } else if universal && value.contains("\\") {
           ignore(decode_field(value, true))
         }
+      }
       None =>
         if kind.is_empty() {
-          kind = part
+          kind = decoded_kind(part, universal)
         } else {
           fail("unexpected field without a key")
         }
@@ -108,7 +110,9 @@ struct Reader {
 
 ///|
 pub fn Reader::Reader() -> Reader {
-  { number: 0, universal: false, slash: true, json_lines: false, }
+  // A lone OUTPUT_MODE does not establish whether a backslash in a path
+  // is a Windows separator. Only decode filenames when both markers agree.
+  { number: 0, universal: false, slash: false, json_lines: false, }
 }
 
 ///|
@@ -133,7 +137,12 @@ pub fn Reader::line(
       err => fail("JSON tags line \{self.number}: \{err}")
     }
   }
-  if line.has_prefix("!_TAG_") {
+  if line.contains_char('\u0000') {
+    fail("tags line \{self.number}: unexpected NUL")
+  }
+  // --pseudo-tags=* can put !_JSON_OUTPUT_VERSION before !_TAG_FILE_SORTED.
+  // Universal Ctags escapes a literal initial '!' in a regular tag name.
+  if line.has_prefix("!_") {
     if line.has_prefix("!_TAG_OUTPUT_MODE\t") {
       self.universal = line.has_prefix("!_TAG_OUTPUT_MODE\tu-ctags\t")
     }

@@ -35,6 +35,7 @@ test "skipping nonmatches cannot conceal any malformed line" {
   let reader = @readtags.Reader()
   let filter = @readtags.Filter("main")
   ignore(reader.line("!_TAG_OUTPUT_MODE\tu-ctags\t/extended/"))
+  ignore(reader.line("!_TAG_OUTPUT_FILESEP\tslash\t/separator/"))
   assert_true(reader.line("absent\ts.c\t1\tf", filter~) is None)
   assert_true(reader.line("main\ts.c\t3\tf", filter~) is Some(_))
   for

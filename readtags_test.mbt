@@ -15,6 +15,17 @@ test "invalid records fail instead of producing broken links" {
   assert_true(
     (Some(@readtags.parse("name\tfile\t")) catch { _ => None }) is None,
   )
+  for row in ["name\tfile\t3\t:value", "x\u0000\tfile\t3"] {
+    assert_true((Some(@readtags.parse(row)) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "all reserved pseudo-tags are skipped before decoding regular names" {
+  let input = "\uFEFF!_JSON_OUTPUT_VERSION\t1.0\t/in development/\r\n!_TAG_FILE_SORTED\t1\t/sorted/\n!_TAG_OUTPUT_MODE\tu-ctags\t/mode/\n\\x21_TAG_TEST\tf.c\t5"
+  let tags = @readtags.parse(input)
+  assert_eq(tags.length(), 1)
+  assert_eq(tags[0].name, "!_TAG_TEST")
 }
 
 ///|

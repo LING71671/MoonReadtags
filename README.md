@@ -263,8 +263,17 @@ python tests/bench_lookup.py --repeat 5 --session
 
 ## 参考与许可
 
-项目代码和仓库自带示例采用 [Apache-2.0](LICENSE)。MoonBit 实现按 [tags 文件格式](https://docs.ctags.io/en/latest/man/tags.5.html) 和 [Ctags 客户端指南](https://docs.ctags.io/en/latest/man/ctags-client-tools.7.html) 编写。构建使用 [moonbitlang/core](https://github.com/moonbitlang/core)，不依赖其他 Mooncakes 模块。分发自行编译的二进制文件时还需核对所用版本的运行时和 core 随附的许可与声明。
+项目代码和仓库自带示例采用 [Apache-2.0](LICENSE)。解析、查询、位置恢复和页面生成均使用 MoonBit 独立实现。传统格式依据 [tags 文件格式](https://docs.ctags.io/en/latest/man/tags.5.html) 和 [Ctags 客户端指南](https://docs.ctags.io/en/latest/man/ctags-client-tools.7.html)。`examples` 里的索引对应同目录下的示例 C 源文件和头文件。
 
-测试通过外部进程调用 [Universal Ctags 与 readtags](https://github.com/universal-ctags/ctags/blob/v6.2.1/COPYING) 生成和对照索引。模块未链接或打包这些工具，也不包含 [zlib 1.3.1](https://github.com/madler/zlib/tree/v1.3.1) 的源码。向他人分发含第三方源码的 HTML 前，请逐个核对内嵌文件的许可，并保留所需声明。zlib 的 `contrib` 下有单独的声明，不能只看根目录的许可文件。
+| 上游项目或数据 | 许可 | 使用范围 |
+| --- | --- | --- |
+| [Universal Ctags 6.2.1](https://github.com/universal-ctags/ctags/tree/v6.2.1) | 项目 [GNU GPL v2](https://github.com/universal-ctags/ctags/blob/v6.2.1/COPYING) | 参考格式和查询行为。测试通过外部进程调用 `ctags` 生成索引、调用 `readtags` 对照结果。未移植、链接或打包上游 C 代码 |
+| [zlib 1.3.1](https://github.com/madler/zlib/tree/v1.3.1) | 根目录 [zlib 许可](https://github.com/madler/zlib/blob/v1.3.1/LICENSE)，部分文件另有声明 | 复现和集成测试时单独下载，作为真实索引输入。模块不含 zlib 源码或其生成的索引 |
+| [moonbitlang/core](https://github.com/moonbitlang/core) | [Apache-2.0](https://github.com/moonbitlang/core/blob/main/LICENSE) 及 [NOTICE](https://github.com/moonbitlang/core/blob/main/NOTICE) | 使用工具链随附的标准库，无其他 Mooncakes 模块依赖 |
+| [Unicode 18.0.0](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt) | [Unicode License v3](UNICODE-LICENSE.txt) | C 和 F 映射生成 `casefold_data.mbt`，许可原文随包提供 |
+| [Neovim 0.12.2](https://github.com/neovim/neovim/tree/v0.12.2) | [Apache-2.0 和部分 Vim 许可](https://github.com/neovim/neovim/blob/v0.12.2/LICENSE.txt) | 外部运行示例和无界面交互测试 |
+| [actions/checkout](https://github.com/actions/checkout) | [MIT](https://github.com/actions/checkout/blob/d23441a48e516b6c34aea4fa41551a30e30af803/LICENSE) | 仅在 GitHub Actions 中检出本仓库和 zlib |
 
-符号大小写折叠表由 [Unicode 18.0.0 CaseFolding.txt](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt) 的 C 和 F 映射生成，数据适用 [Unicode License v3](UNICODE-LICENSE.txt)。构建和运行无需联网下载数据。要复核生成结果，可将原始文件保存到仓库外，执行 `python tools/generate_casefold.py 文件路径`、`moon fmt` 和 `git diff --exit-code -- casefold_data.mbt`。脚本会先核对原始文件的 SHA-256。
+上游的 [readtags 命令文件](https://github.com/universal-ctags/ctags/blob/v6.2.1/extra-cmds/readtags-cmd.c) 和 [libreadtags 读取文件](https://github.com/universal-ctags/ctags/blob/v6.2.1/libreadtags/readtags.c) 各自标有公有领域声明。该声明只涉及相应文件。分发自编译程序时，请核对所用版本的运行时和 core 随附的许可与声明。分发含第三方源码的 HTML 前，请逐个核对内嵌文件的许可并保留相应声明，尤其要检查 zlib 的 `contrib` 和源文件所指向的头文件。
+
+构建和运行无需联网下载 Unicode 数据。要复核折叠表，可将原始 `CaseFolding.txt` 保存到仓库外，执行 `python tools/generate_casefold.py 文件路径`、`moon fmt` 和 `git diff --exit-code -- casefold_data.mbt`。脚本会先核对原始文件的 SHA-256。

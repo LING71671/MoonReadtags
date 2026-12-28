@@ -64,6 +64,12 @@ fn parse_json_entry(line : StringView, filter : Filter?) -> Tag? raise {
     if key.has_prefix("_") {
       continue
     }
+    if key.is_empty() || key.contains_char('\u0000') {
+      fail("expected a nonempty field name without NUL")
+    }
+    if value is String(s) && s.contains_char('\u0000') {
+      fail("unexpected NUL in \{key}")
+    }
     match key {
       "name" | "path" | "kind" | "pattern" => ()
       "file" =>

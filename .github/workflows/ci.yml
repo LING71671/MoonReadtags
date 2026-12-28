@@ -49,6 +49,7 @@ jobs:
       - name: Test the library on all default targets and build both CLIs
         run: |
           moon test --target all --deny-warn
+          moon coverage analyze -- -f full_summary
           moon test --target all --release --deny-warn
           moon build --target wasm --deny-warn
           moon build --target native --release --deny-warn

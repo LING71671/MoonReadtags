@@ -32,6 +32,8 @@ def process(*args, cwd=ROOT, data=b"", fail=False):
         raise AssertionError((args, result.returncode,
                               result.stderr.decode("utf-8", "replace")[:700],
                               result.stdout.decode("utf-8", "replace")[:350]))
+    if fail:
+        assert result.stderr.strip(), ("missing error diagnostic", args)
     return result.stdout
 
 
@@ -310,6 +312,21 @@ manifest = (ROOT / "moon.mod").read_text(encoding="utf-8")
 version = re.search(r'^version = "([^"]+)"$', manifest, re.MULTILINE)[1]
 assert run("--version").strip() == run("-V").strip() == f"MoonReadtags {version}"
 assert f"moon add LING71671/readtags@{version}" in (ROOT / "README.md").read_text(encoding="utf-8")
+assert run("help") == run("--help") == run("-h") == run()
+for invalid in (["unknown"], ["find", "-", "--prefix"], ["list", "-", "--prefix"],
+                ["list", "-", "--limit", "0", "--limit", "2"], ["list", "-", "--limit", "0x10"],
+                ["list", "-", "--kind", "--locations"], ["list", "-", "--offset", "2147483648"],
+                ["list", "-", "--file", "x", "--file", "y"], ["find", "-", "x", "--sorted"]):
+    assert run(*invalid, fail=True) == ""
+literal = json.loads(run("find", "-", "--", "--prefix", data=b"--prefix\tfile.c\t2\n"))
+assert [r["name"] for r in literal] == ["--prefix"]
+for malformed in (b"x\tf\t1\tf\ttext:\xff", b"x\tf\t1\tf\ttext:\xe4\xb5", b"x\x00\tf\t1"):
+    assert run("list", "-", data=malformed, fail=True) == ""
+valid_block = b"x\tf.c\t42\tf\n" * 2000
+assert run("list", "-", data=valid_block + b"invalid", fail=True) == ""
+partial = run("list", "-", "--jsonl", data=valid_block + b"invalid", fail=True).splitlines()
+assert 0 < len(partial) <= 2000 and all(json.loads(row)["name"] == "x" for row in partial)
+print("PASS: usage errors, decimal options, malformed input and atomic versus streamed output.")
 
 
 # Compare the shipped source locations against Ctags, including two private

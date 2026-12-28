@@ -44,6 +44,19 @@ priv struct Search {
 }
 
 ///|
+/// Validate the literal before converting it. In particular, a JSON number
+/// rounded to an integral double need not have been an integer on the wire.
+fn page_number(value : String, key : String) -> Int32 raise {
+  lexmatch value[:] {
+    re"^[0-9]+$" =>
+      @string.parse_int(value, radix=10) catch {
+        _ => raise Failure("\{key} is outside the Int32 range")
+      }
+    _ => raise Failure("\{key} expects a nonnegative decimal integer")
+  }
+}
+
+///|
 fn parse_options(
   name : String,
   all : Bool,
@@ -64,18 +77,28 @@ fn parse_options(
   let mut embed = None
   let mut resolve = None
   let mut fast = false
+  let seen : Map[String, Bool] = Map([])
   while !opts.is_empty() {
+    let key = opts[0]
+    guard key == "--field" || !seen.contains(key) else {
+      fail("duplicate option: \{key}")
+    }
+    seen[key] = true
     match opts {
+      ["--file" | "--kind" | "--embed-sources" | "--resolve-sources", value, ..] if value.has_prefix(
+          "--",
+        ) => fail("missing value for \{key}")
       ["--input-format", value, .. rest] => {
-        guard format is None else { fail("duplicate --input-format") }
         format = Some(input_format(value))
         opts = rest
       }
       ["--prefix", .. rest] => {
+        guard !all else { fail("--prefix requires find") }
         prefix = true
         opts = rest
       }
       ["--ignore-case", .. rest] => {
+        guard !all else { fail("--ignore-case requires find") }
         ignore_case = true
         opts = rest
       }
@@ -108,14 +131,14 @@ fn parse_options(
         opts = rest
       }
       ["--resolve-sources", directory, .. rest] => {
-        guard !directory.is_empty() && resolve is None else {
+        guard !directory.is_empty() else {
           fail("--resolve-sources expects one source directory")
         }
         resolve = Some(directory)
         opts = rest
       }
       ["--embed-sources", directory, .. rest] => {
-        guard !directory.is_empty() && embed is None else {
+        guard !directory.is_empty() else {
           fail("--embed-sources expects one source directory")
         }
         embed = Some(directory)
@@ -130,19 +153,17 @@ fn parse_options(
         opts = rest
       }
       ["--offset", v, .. rest] => {
-        offset = @string.parse_int(v)
+        offset = page_number(v, key)
         opts = rest
       }
       ["--limit", v, .. rest] => {
-        limit = Some(@string.parse_int(v))
+        limit = Some(page_number(v, key))
         opts = rest
       }
       _ => fail("invalid or incomplete option: \{opts[0]}")
     }
   }
-  guard offset >= 0 && limit.unwrap_or(1) > 0 else {
-    fail("offset must be nonnegative and limit must be positive")
-  }
+  guard limit.unwrap_or(1) > 0 else { fail("limit must be positive") }
   guard !jsonl || html is None else { fail("choose JSONL or HTML output") }
   guard embed is None || html is Some(_) else {
     fail("--embed-sources requires --html")
@@ -187,7 +208,12 @@ fn parse_options(
 }
 
 ///|
-async fn scan(path : String, format : InputFormat, search : Search?) -> Unit {
+async fn Streams::scan(
+  self : Streams,
+  path : String,
+  format : InputFormat,
+  search : Search?,
+) -> Unit {
   let reader = format.reader()
   let sorted = match search {
     Some(options) => options.sorted
@@ -195,16 +221,21 @@ async fn scan(path : String, format : InputFormat, search : Search?) -> Unit {
   }
   if path == "-" {
     guard sorted is None else { fail("--sorted needs a seekable file") }
-    consume(@stdio.stdin.text, search, reader, None)
+    self.consume(@io.Utf8Reader(self.input), search, reader, None)
   } else {
     let input = @fs.open(path, mode=ReadOnly)
     defer input.close()
     match sorted {
       Some(query) => {
         let (offset, key) = lower_bound(input, query, reader)
-        consume(@io.Utf8Reader(input.at(offset)), search, reader, Some(key))
+        self.consume(
+          @io.Utf8Reader(input.at(offset)),
+          search,
+          reader,
+          Some(key),
+        )
       }
-      None => consume(@io.Utf8Reader(input), search, reader, None)
+      None => self.consume(@io.Utf8Reader(input), search, reader, None)
     }
   }
 }
@@ -212,7 +243,8 @@ async fn scan(path : String, format : InputFormat, search : Search?) -> Unit {
 ///|
 /// Validate the tail even after the requested page has filled. JSON arrays are
 /// written only after a clean EOF. JSONL is explicit, bounded streaming output.
-async fn consume(
+async fn Streams::consume(
+  self : Streams,
   input : @io.Utf8Reader,
   search : Search?,
   reader : @readtags.Reader,
@@ -272,7 +304,7 @@ async fn consume(
             size += encoded.length() + 1
             block.write_char('\n')
             if size >= 16384 {
-              @stdio.stdout.text.write(block.to_string())
+              self.output.write(block.to_string())
               block.reset()
               size = 0
             }
@@ -299,13 +331,16 @@ async fn consume(
     }
   }
   match search {
-    None => println(ToJson::to_json(counts.report()).stringify(indent=2))
-    Some(options) if options.jsonl =>
+    None =>
+      self.output.write(ToJson::to_json(counts.report()).stringify(indent=2))
+    Some(options) if options.jsonl => {
       if size > 0 {
-        @stdio.stdout.text.write(block.to_string())
+        self.output.write(block.to_string())
       }
+      return
+    }
     Some(options) if options.locations =>
-      println(ToJson::to_json(locations).stringify(indent=2))
+      self.output.write(ToJson::to_json(locations).stringify(indent=2))
     Some(options) =>
       match options.html {
         Some(base) => {
@@ -313,9 +348,10 @@ async fn consume(
             Some(directory) => Some(load_sources(directory, results))
             None => None
           }
-          println(@readtags.html_index(results, base, sources?))
+          self.output.write(@readtags.html_index(results, base, sources?))
         }
-        None => println(ToJson::to_json(results).stringify(indent=2))
+        None => self.output.write(ToJson::to_json(results).stringify(indent=2))
       }
   }
+  self.output.write("\n")
 }

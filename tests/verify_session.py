@@ -90,9 +90,17 @@ def verify_sessions(command, examples):
             for bad in (b"not JSON", b"", b"[]", b"\xff", b'{"name":"a","name":"b"}',
                         b'{"id":[]}', b'{"op":"reload","path":"another"}'):
                 assert "error" in ask(bad)
+            for number in (b"1.0", b"1e0", b"1.00000000000000001", b"2147483648", b'"1"', b"null"):
+                reply = ask(b'{"id":23,"name":"parse","offset":' + number + b'}')
+                assert reply["id"] == 23 and "error" in reply, (number, reply)
+            huge_id = 123456789012345678901
+            assert ask({"name": "parse", "id": huge_id, "offset": 2147483647}) == {
+                "items": [], "has_more": False, "id": huge_id
+            }
             for bad in ({"limit": 0}, {"limit": 1001}, {"limit": 1.5}, {"offset": -1},
                         {"prefix": 1}, {"fields": {"line": 9}}, {"extra": True},
-                        {"fields": {"kind": "f"}}, {"op": "other"}, {"op": "stats"}):
+                        {"fields": {"kind": "f"}}, {"op": "other"}, {"op": "stats"},
+                        {"fields": {"": "f"}}, {"limit": None}, {"full": 1}):
                 assert "error" in ask(dict(bad, id="bad", name="parse")), bad
             # A failed reload must never publish a partially parsed replacement.
             path.write_bytes(b"replacement\tnew.c\t1\tf\ninvalid\n")

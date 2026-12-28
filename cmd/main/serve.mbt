@@ -39,6 +39,19 @@ fn[T : @json.FromJson] option(
 }
 
 ///|
+fn request_number(
+  request : Map[String, Json],
+  key : String,
+  fallback : Int32,
+) -> Int32 raise {
+  match request.get(key) {
+    None => fallback
+    Some(Number(_, repr=Some(value))) => page_number(value, key)
+    _ => raise Failure("\{key} expects an integer")
+  }
+}
+
+///|
 async fn Session::find_page(
   self : Session,
   request : Map[String, Json],
@@ -54,13 +67,12 @@ async fn Session::find_page(
   if fields is Some(values) && (values.contains("") || values.contains("kind")) {
     raise Failure("use nonempty field keys and pass kind separately")
   }
-  let offset = option(request, "offset").unwrap_or(0)
-  let limit = option(request, "limit").unwrap_or(50)
+  let offset = request_number(request, "offset", 0)
+  let limit = request_number(request, "limit", 50)
   let full = option(request, "full").unwrap_or(false)
   guard 1 <= limit && limit <= 1000 else {
     raise Failure("limit must be between 1 and 1000")
   }
-  guard offset >= 0 else { raise Failure("offset must be nonnegative") }
   let filter = @readtags.Filter(
     name,
     prefix~,
@@ -137,7 +149,11 @@ async fn Session::respond(self : Session, bytes : Bytes) -> Json {
 }
 
 ///|
-async fn serve(path : String, options : ArrayView[String]) -> Unit {
+async fn Streams::serve(
+  self : Streams,
+  path : String,
+  options : ArrayView[String],
+) -> Unit {
   guard path != "-" else {
     fail("serve needs a file, stdin is reserved for requests")
   }
@@ -154,8 +170,8 @@ async fn serve(path : String, options : ArrayView[String]) -> Unit {
     index: read_index(path, format),
     resolver: resolver_for(directory),
   }
-  while @stdio.stdin.read_until(b"\n") is Some(bytes) {
+  while self.input.read_until(b"\n") is Some(bytes) {
     let response = session.respond(bytes)
-    @stdio.stdout.text.write(response.stringify() + "\n")
+    self.output.write(response.stringify() + "\n")
   }
 }

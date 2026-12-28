@@ -182,7 +182,8 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 
 ## 行为与边界
 
-- 默认读取传统 tags 文件。`list`、`find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。`--offset` 跳过指定数量的匹配记录，`--limit` 限制返回条数。`list`、`find` 和 `stats` 可用 `-` 从标准输入读取索引。
+- 默认读取传统 tags 文件。`list`、`find` 和 `stats` 可用 `-` 从标准输入读取索引。`list` 和 `find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。`--prefix`、`--ignore-case` 和 `--sorted` 只用于 `find`。若名称以 `--` 开头，可用 `find TAGS -- NAME`。
+- 每个选项只能指定一次，`--field` 可用不同的键重复指定。`--offset` 跳过命中记录，范围为 0 到 2147483647。`--limit` 限制条数，范围为 1 到 2147483647。两者只接受十进制数字。`serve` 协议另有每页 1000 条的上限。
 - 传统格式跳过 `!_` 开头的伪标签。扩展值支持制表符、换行、回车和反斜杠的传统转义，声明 `!_TAG_OUTPUT_MODE=u-ctags` 时还会解码控制字符和十六进制字节。仅在同时声明 `!_TAG_OUTPUT_FILESEP=slash` 时解码路径中的转义，以免误读 Windows 路径。地址只作为数据返回，绝不执行 Ex 命令。
 - 默认顺序扫描至文件末尾，检查格式后才写出 JSON 数组或 HTML。结果集占用内存，查大文件时可限制页长。`--jsonl` 分批输出，每行一个对象，遇到后续格式错误时可能已输出前面的记录。`stats` 统计不同名称和路径时需要保留去重集合。
 - 顺序扫描、库查询和 `serve` 忽略大小写时按 Unicode 18.0 默认完整大小写折叠比较符号名。例如 `Straße` 和 `STRASSE` 匹配。前缀也在折叠后比较。不做 Unicode 规范化或特定语言的大小写转换，文件名、种类和扩展值始终精确匹配。
@@ -190,7 +191,7 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 - `--html .` 按 HTML 文件所在目录创建相对链接，须把页面放在源码根目录才能打开对应文件。也可传入某个版本的 HTTPS 源码目录，例如 `https://github.com/madler/zlib/blob/v1.3.1`。绝对路径和含 `..` 的路径只显示文字。示例链接指向随附的 C 文件，本地浏览器是否定位到行号取决于其对 `#L` 锚点的支持。
 - 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。没有可靠行号时，链接指向文件。
 - `--resolve-sources` 与 `--embed-sources` 采用相同的路径和 16 MiB 总量限制。指定的根目录本身和索引路径中的各级目录、文件都不能是符号链接。仅使用可信、读取期间保持不变的源码树，根目录的上级路径也须可信。相对路径统一使用 `/` 分隔，跳过空段及 `.`，拒绝目录结尾、控制字符、冒号及以空格或点结尾的文件名或目录名，避免 Windows 路径别名。常驻进程按需缓存已读源码的行索引，成功重载后清空缓存。
-- 输入应为 UTF-8。Ctags JSON 每行应为一个带 `_type` 的对象，`ptag` 会被跳过，普通记录需要非空 `name` 和 `path`。扩展字段支持字符串、整数和布尔值。暂不解析 Emacs TAGS。
+- 输入应为 UTF-8。Ctags JSON 每行应为一个带 `_type` 的对象，`ptag` 会被跳过。`tag` 记录需要非空字符串 `name` 和 `path`。`line` 可用 1 到 2147483647 的整数或对应的十进制数字串，`file` 为布尔值，`pattern` 为字符串或 `false`。普通扩展值接受字符串、整数和布尔值，保留为文本。拒绝重复的 JSON 键、空字段名和记录文本中的 NUL。暂不解析 Emacs TAGS。
 
 可用 `moon run cmd/main -- help` 查看命令帮助，`moon run cmd/main -- --version` 查看版本。无效的启动参数或索引输入会导致非零退出码，错误写入标准错误流。`serve` 启动后的单次请求错误通过响应返回。
 
@@ -235,7 +236,7 @@ python tests/verify_cli.py --binary ./_build/native/release/build/cmd/main/main.
 
 传入 `--zlib _build/zlib` 时，验证脚本还会核对内嵌的 41 份源码与每个 **Code** 按钮的目标位置，随后移除显式行号，检查从源码恢复的位置是否正确。换行符按平台统一后比较。
 
-[GitHub Actions 工作流](https://github.com/LING71671/MoonReadtags/blob/main/.github/workflows/ci.yml) 在主分支推送和拉取请求时检查格式、警告及生成的接口文件，并在两个后端运行测试和 zlib 对照。也可以手动触发。
+[GitHub Actions 工作流](https://github.com/LING71671/MoonReadtags/blob/main/.github/workflows/ci.yml) 在主分支推送和拉取请求时检查格式、警告及生成的接口文件。它在四个库目标上运行调试和发布测试，报告覆盖率，构建 Wasm 和 Native 命令行工具并分别执行 zlib 对照，另有独立模块安装、Neovim 和浏览器交互测试。也可以手动触发。
 
 ## 比较查询耗时
 

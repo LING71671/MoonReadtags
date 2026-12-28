@@ -9,6 +9,10 @@ import {
   "moonbitlang/core/json",
 }
 
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
 pkgtype(kind: "executable")
 
 supported_targets = "native+wasm"

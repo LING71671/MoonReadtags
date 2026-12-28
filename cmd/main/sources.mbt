@@ -65,12 +65,13 @@ async fn SourceRoot::read(self : SourceRoot, relative : String) -> String {
   let size = file.size()
   guard size <= self.remaining else { fail("source files exceed 16 MiB") }
   let bytes = file.read_exactly(size.to_int())
+  // A session survives individual request errors. Charge bytes already
+  // read even when the file turns out to be binary or invalid UTF-8.
+  self.remaining -= size
   if bytes.find(b"\x00") is Some(_) {
     fail("cannot read a binary file: \{relative}")
   }
-  let text = @utf8.decode(bytes)
-  self.remaining -= size
-  text
+  @utf8.decode(bytes)
 }
 
 ///|

@@ -44,6 +44,12 @@ test "line-oriented JSON filters validate skipped records and report line number
   }
   assert_true(message.contains("JSON tags line 4:"))
   assert_true(reader.line(record, filter~) is Some(_))
+  let other =
+    #|{"_type":"tag","name":"skip","path":"f.c","line":"12","custom":true}
+  assert_true(reader.line(other, filter~) is None)
+  let tag = reader.line(other).unwrap()
+  assert_eq(tag.fields["custom"], "true")
+  assert_eq(tag.source_line(), Some(12))
 }
 
 ///|
@@ -59,6 +65,8 @@ test "reject malformed and ambiguous JSON records" {
     field in [
       "\"name\":\"duplicate\"", "\"line\":0", "\"line\":1.2", "\"line\":false", "\"file\":1",
       "\"pattern\":4", "\"foo\":null", "\"bar\":{}", "\"n\":[]", "\"kind\":false",
+      "\"\":true", "\"a\\u0000b\":1", "\"kind\":\"f\\u0000\"", "\"line\":1e0", "\"line\":1.00000000000000001",
+      "\"line\":\"2147483648\"",
     ] {
     let line = "{\"_type\":\"tag\",\"name\":\"x\",\"path\":\"f.c\",\{field}}"
     assert_true((Some(@readtags.parse_jsonl(line)) catch { _ => None }) is None)

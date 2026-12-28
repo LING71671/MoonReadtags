@@ -1,5 +1,13 @@
 # MoonReadtags 版本记录
 
+## 0.2.1
+
+- 使用 MoonBit 1.0.0-rc3 和同版 core。公开库接口保持不变。CI 覆盖四个库目标和两个命令行目标，并独立安装、核对源码包。
+- 识别 `!_JSON_OUTPUT_VERSION` 等伪标签，修正不完整元数据下的 Windows 文件名和传统扩展字段转义。路径解码需要同时声明 `u-ctags` 和 `slash`。
+- 顺序查询及 `Index` 按 Unicode 18.0 默认完整大小写折叠匹配符号名。`--sorted` 仍依赖 Ctags 的字节序或 ASCII 折叠序。
+- 修正单独 CR 换行的定位和源码显示。检查根目录链接、Windows 路径别名和 HTTPS 地址。已读入但解码失败的文件同样计入 16 MiB 用量。
+- 拒绝重复选项、无效分页数字、空扩展字段名和 NUL。只在 `find` 上使用 `--prefix` 或 `--ignore-case`。名称以 `--` 开头时请写作 `find TAGS -- NAME`。`serve` 收到错误请求后仍会处理下一行。
+
 ## 0.2.0
 
 ### 编辑器和库

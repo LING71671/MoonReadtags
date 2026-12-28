@@ -4,17 +4,17 @@ MoonReadtags 用 MoonBit 读取 Universal Ctags 的传统 tags 文件和 JSON Li
 
 | 任务 | 推荐入口 |
 | --- | --- |
-| 在 MoonBit 里查询 | [库调用示例](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/API.mbt.md) |
+| 在 MoonBit 里查询 | [库调用示例](https://github.com/LING71671/MoonReadtags/blob/v0.2.1/API.mbt.md) |
 | 从终端查找定义 | [命令行示例](#在仓库中运行命令行工具) |
-| 在编辑器里反复查询 | [标准输入输出协议](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/PROTOCOL.md) |
+| 在编辑器里反复查询 | [标准输入输出协议](https://github.com/LING71671/MoonReadtags/blob/v0.2.1/PROTOCOL.md) |
 | 制作单文件源码页 | [zlib 示例](#在单个-html-文件中离线阅读源码) |
 
 ## 在 MoonBit 项目中使用
 
-在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.2.0)。[v0.2.0 源码](https://github.com/LING71671/MoonReadtags/tree/v0.2.0) 和[版本说明](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/CHANGELOG.md) 可在 GitHub 查阅。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download)，用 `moon version --all` 确认 `moonc` 至少为 `1.0.0-rc3`。在调用方的模块根目录安装 [LING71671/readtags](https://mooncakes.io/docs/LING71671/readtags@0.2.1)。[v0.2.1 源码](https://github.com/LING71671/MoonReadtags/tree/v0.2.1) 和[版本说明](https://github.com/LING71671/MoonReadtags/blob/v0.2.1/CHANGELOG.md) 可在 GitHub 查阅。
 
 ```sh
-moon add LING71671/readtags@0.2.0
+moon add LING71671/readtags@0.2.1
 ```
 
 在普通 `.mbt` 文件中使用时，将 `"LING71671/readtags"` 加入调用方 `moon.pkg` 的 `import` 列表。如果仅在黑盒测试里试用，使用下面的测试专用导入即可避免未使用依赖的警告。
@@ -55,9 +55,18 @@ test "complete function names in pages" {
 
 ## 在仓库中运行命令行工具
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download)，用 `moon version --all` 确认 `moonc` 至少为 `1.0.0-rc3`。CI 固定使用 `1.0.0-rc3+59b6157b9` 及同版 core。库支持 Wasm、Wasm GC、JavaScript 和 Native，命令行使用 core 的异步文件接口，支持 Wasm（默认）和 Native。
+CI 固定使用 `moonc 1.0.0-rc3+59b6157b9` 及同版 core。库支持 Wasm、Wasm GC、JavaScript 和 Native，命令行使用 core 的异步文件接口，支持 Wasm（默认）和 Native。
 
-在 [MoonReadtags 仓库](https://github.com/LING71671/MoonReadtags) 根目录运行以下命令。仓库已附带示例索引，无需安装 Ctags。输出重定向请使用新路径。
+首次试用可直接获取与上面安装命令对应的版本。仓库已附带示例索引，无需安装 Ctags。构建后会生成 `_build` 目录。
+
+```sh
+git clone --depth 1 --branch v0.2.1 https://github.com/LING71671/MoonReadtags.git
+cd MoonReadtags
+moon build --target wasm --deny-warn
+moon run cmd/main -- --version
+```
+
+版本应为 `MoonReadtags 0.2.1`。在仓库根目录运行以下命令。输出重定向请使用新路径，Windows 上建议使用 PowerShell 7.4 或更高版本。
 
 ```sh
 moon run cmd/main -- find examples/demo.tags parse --file src/query.c
@@ -88,6 +97,8 @@ ctags --options=NONE --output-format=json --fields=+nlS -f _build/functions.json
 moon run cmd/main -- list _build/functions.jsonl --input-format json --kind function --field file=
 ```
 
+使用 Ctags 6.2.1 时，以上查询只返回两个文件局部的 `parse` 函数，分别在 `config.c` 第 5 行和 `query.c` 第 9 行。
+
 ## 在编辑器中跳转和补全
 
 加上 `--locations` 可得到精简的 JSON 记录。名称、文件及类型保持原值，`line` 是从 1 开始的整数。只有搜索模式时省略 `line`，编辑器可继续展示候选。该选项可以与 `--jsonl` 合用。
@@ -112,7 +123,7 @@ moon run cmd/main -- find examples/demo.tags par --prefix --ignore-case --kind f
 {"id":3,"op":"stats"}
 ```
 
-索引改变后输入 `{"op":"reload"}`。若新文件读取或解析失败，仍可继续查询旧索引。请求字段、返回值和错误处理详见[协议说明](https://github.com/LING71671/MoonReadtags/blob/v0.2.0/PROTOCOL.md)。
+索引改变后输入 `{"op":"reload"}`。若新文件读取或解析失败，仍可继续查询旧索引。请求字段、返回值和错误处理详见[协议说明](https://github.com/LING71671/MoonReadtags/blob/v0.2.1/PROTOCOL.md)。
 
 ### 在 Neovim 中试用
 
@@ -157,7 +168,7 @@ moon run cmd/main -- find _build/pattern.tags PARSE --sorted --ignore-case --loc
 ```sh
 git clone --depth 1 --branch v1.3.1 https://github.com/madler/zlib.git _build/zlib
 cd _build/zlib
-ctags --options=NONE --languages=C --fields=+n --sort=yes -R -f ../zlib.tags .
+ctags --options=NONE --languages=C --fields=+nlS --sort=yes -R -f ../zlib.tags .
 cd ../..
 moon run cmd/main -- stats _build/zlib.tags
 moon run cmd/main -- find _build/zlib.tags deflateInit2_ --sorted
@@ -176,7 +187,7 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 
 打开 `_build/zlib-offline.html`，搜索 `deflateInit2_ deflate.c`，种类选 `f`。点击 **Code** 查看高亮的第 379 行。每页显示 100 行，点击 **Definition** 回到定义，按 `Esc` 关闭源码并保留筛选条件。缺少行号或行号超出文件范围时，页面会提示原因。
 
-搜索也会匹配索引里的函数签名、语言和作用域。按 `/` 聚焦搜索框，只剩一条带源码的结果时可按回车打开。点击 **Reset** 清空条件。
+搜索也会匹配索引里的函数签名、语言和作用域。例如输入 `deflateInit2_ windowBits` 即可按参数查找这个函数。按 `/` 聚焦搜索框，只剩一条带源码的结果时可按回车打开。点击 **Reset** 清空条件。页面用浏览器的 `toLowerCase()` 做分词子串检索，命令行的符号匹配规则见下文。
 
 **分享前请核对文件内容和分发许可。** 默认页面只包含索引和链接。启用内嵌后，筛选和分页决定选中哪些文件，每个文件的**全部内容**都会写入页面，包括未命中的代码和注释。只对可信索引和源码目录使用此选项。命令行按规范化后的相对路径去重，接受总计不超过 16 MiB 的 UTF-8 普通文件。遇到绝对路径、`..`、符号链接、缺失文件或含 NUL 的内容时会报错并停止生成。
 
@@ -252,8 +263,8 @@ python tests/bench_lookup.py --repeat 5 --session
 
 ## 参考与许可
 
-按 [tags 文件格式](https://docs.ctags.io/en/latest/man/tags.5.html) 和 [Ctags 客户端指南](https://docs.ctags.io/en/latest/man/ctags-client-tools.7.html) 实现。[Universal Ctags](https://github.com/universal-ctags/ctags) 用于外部对照。
+项目代码和仓库自带示例采用 [Apache-2.0](LICENSE)。MoonBit 实现按 [tags 文件格式](https://docs.ctags.io/en/latest/man/tags.5.html) 和 [Ctags 客户端指南](https://docs.ctags.io/en/latest/man/ctags-client-tools.7.html) 编写。构建使用 [moonbitlang/core](https://github.com/moonbitlang/core)，不依赖其他 Mooncakes 模块。分发自行编译的二进制文件时还需核对所用版本的运行时和 core 随附的许可与声明。
 
-主要逻辑由 MoonBit 实现，示例数据随仓库提供。项目代码采用 [Apache-2.0](LICENSE)。
+测试通过外部进程调用 [Universal Ctags 与 readtags](https://github.com/universal-ctags/ctags/blob/v6.2.1/COPYING) 生成和对照索引。模块未链接或打包这些工具，也不包含 [zlib 1.3.1](https://github.com/madler/zlib/tree/v1.3.1) 的源码。向他人分发含第三方源码的 HTML 前，请逐个核对内嵌文件的许可，并保留所需声明。zlib 的 `contrib` 下有单独的声明，不能只看根目录的许可文件。
 
 符号大小写折叠表由 [Unicode 18.0.0 CaseFolding.txt](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt) 的 C 和 F 映射生成，数据适用 [Unicode License v3](UNICODE-LICENSE.txt)。构建和运行无需联网下载数据。要复核生成结果，可将原始文件保存到仓库外，执行 `python tools/generate_casefold.py 文件路径`、`moon fmt` 和 `git diff --exit-code -- casefold_data.mbt`。脚本会先核对原始文件的 SHA-256。

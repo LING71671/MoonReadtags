@@ -18,6 +18,38 @@ test "filter conjunction retains all definitions" {
 }
 
 ///|
+test "Unicode default folding agrees in filters, linear scans and both index paths" {
+  let input = "Straße\ta.c\t1\tf\nSTRASSE\tb.c\t2\tf\nÄbc\tc.c\t3\tv\nΟΣ\td.c\t4\tv\nİ\te.c\t5\tf\n𐐀\tx.c\t6\tf\n東京🎵\tz.c\t7\tf\n"
+  let tags = @readtags.parse(input)
+  let index = @readtags.Index(tags)
+  for
+    (name, expected) in [
+      ("strasse", ["Straße", "STRASSE"]),
+      ("äbc", ["Äbc"]),
+      ("ος", ["ΟΣ"]),
+      ("οσ", ["ΟΣ"]),
+      ("i\u0307", ["İ"]),
+      ("i", []),
+      ("𐐨", ["𐐀"]),
+      ("東京🎵", ["東京🎵"]),
+    ] {
+    let filter = @readtags.Filter(name, ignore_case=true)
+    let matches = @readtags.query(tags, name, ignore_case=true)
+    assert_eq(matches.map(tag => tag.name), expected)
+    assert_true(index.search(filter).items == matches)
+  }
+  let prefix = @readtags.Filter("stras", prefix=true, ignore_case=true)
+  let first = index.search(prefix, limit=1)
+  assert_true(first.has_more)
+  assert_eq(first.items[0].name, "Straße")
+  assert_eq(index.search(prefix, offset=1).items[0].file, "b.c")
+  assert_eq(@readtags.query(tags, "Straße").length(), 1)
+  assert_true(
+    @readtags.query(tags, "äbc", ignore_case=true, file="C.C").is_empty(),
+  )
+}
+
+///|
 test "require all extension fields and distinguish empty values from missing fields" {
   let tags = @readtags.parse(
     "Run\ta.c\t1\tf\tlanguage:C\tfile:\nrun\tb.c\t2\tf\tlanguage:C\nRun\tc.cc\t3\tf\tlanguage:C++\tfile:\nRun\td.c\t4\tv\tlanguage:C\tfile:",

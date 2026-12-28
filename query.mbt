@@ -20,7 +20,7 @@ pub fn Filter::Filter(
   file? : String,
   fields? : Map[String, String],
 ) -> Filter {
-  let needle = if ignore_case { name.to_lower() } else { name }
+  let needle = if ignore_case { fold_name(name) } else { name }
   let fields = fields.map(values => values.copy())
   { needle, prefix, ignore_case, kind, file, fields, }
 }
@@ -31,7 +31,7 @@ fn Filter::accepts(self : Filter, name : StringView, file : StringView) -> Bool 
     return false
   }
   let symbol = if self.ignore_case {
-    name.to_owned().to_lower()[:]
+    fold_name(name.to_owned())[:]
   } else {
     name
   }

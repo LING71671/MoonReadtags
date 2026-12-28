@@ -59,7 +59,7 @@ fn Index::order(self : Index, fold : Bool) -> NameOrder {
   }
   let keys = self.records.map(tag => {
     if fold {
-      tag.name.to_lower()
+      fold_name(tag.name)
     } else {
       tag.name
     }

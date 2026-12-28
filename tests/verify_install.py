@@ -14,7 +14,8 @@ def stage_package(root, workspace, release):
     package = root / "_build" / "publish" / f"LING71671-readtags-{version}.zip"
     if not package.is_file():
         raise SystemExit(f"Run moon package first. Missing {package.name}")
-    required = {"moon.mod", "moon.pkg", "LICENSE", "README.md", "API.mbt.md", "PROTOCOL.md",
+    required = {"moon.mod", "moon.pkg", "LICENSE", "UNICODE-LICENSE.txt", "casefold_data.mbt",
+                "tools/generate_casefold.py", "README.md", "API.mbt.md", "PROTOCOL.md",
                 "CHANGELOG.md", "pkg.generated.mbti", "cmd/main/moon.pkg", "examples/demo.jsonl",
                 "examples/neovim.lua", "tests/verify_session.py", "tests/browser_checks.js"}
     with ZipFile(package) as archive:

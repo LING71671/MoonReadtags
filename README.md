@@ -183,9 +183,10 @@ moon run cmd/main -- list _build/zlib.tags --html https://github.com/madler/zlib
 ## 行为与边界
 
 - 默认读取传统 tags 文件。`list`、`find` 可以组合 `--file` 与 `--kind`，按实际存储的值精确匹配。`--offset` 跳过指定数量的匹配记录，`--limit` 限制返回条数。`list`、`find` 和 `stats` 可用 `-` 从标准输入读取索引。
-- 识别 `!_TAG_OUTPUT_MODE` 与 `!_TAG_OUTPUT_FILESEP`，按生产者声明处理扩展转义，同时保留 Windows 路径。地址只作为数据返回，绝不执行 Ex 命令。
+- 传统格式跳过 `!_` 开头的伪标签。扩展值支持制表符、换行、回车和反斜杠的传统转义，声明 `!_TAG_OUTPUT_MODE=u-ctags` 时还会解码控制字符和十六进制字节。仅在同时声明 `!_TAG_OUTPUT_FILESEP=slash` 时解码路径中的转义，以免误读 Windows 路径。地址只作为数据返回，绝不执行 Ex 命令。
 - 默认顺序扫描至文件末尾，检查格式后才写出 JSON 数组或 HTML。结果集占用内存，查大文件时可限制页长。`--jsonl` 分批输出，每行一个对象，遇到后续格式错误时可能已输出前面的记录。`stats` 统计不同名称和路径时需要保留去重集合。
-- `find --sorted` 支持传统索引的 `!_TAG_FILE_SORTED` 值 `1`（字节序）和 `2`（折叠序）。与 `--ignore-case` 合用时需要值 `2`。它信任生成器的排序声明，跳过未访问区域。查询名称限 ASCII 字母、数字与 `_.$:-`。处理非 ASCII 大小写、JSON 输入或需要完整校验时请省略 `--sorted`。
+- 顺序扫描、库查询和 `serve` 忽略大小写时按 Unicode 18.0 默认完整大小写折叠比较符号名。例如 `Straße` 和 `STRASSE` 匹配。前缀也在折叠后比较。不做 Unicode 规范化或特定语言的大小写转换，文件名、种类和扩展值始终精确匹配。
+- `find --sorted` 支持传统索引的 `!_TAG_FILE_SORTED` 值 `1`（字节序）和 `2`（Ctags 的 ASCII 折叠序）。与 `--ignore-case` 合用时需要值 `2`。它信任生成器的排序声明，直接比较磁盘上的名称字节，跳过未访问区域。查询名称限 ASCII 字母、数字与 `_.$:-`。需要非 ASCII 大小写匹配、查询手工转义的标识符（如用 `\x41` 表示 `A`）、读取 JSON 或完整校验时请省略 `--sorted`。
 - `--html .` 按 HTML 文件所在目录创建相对链接，须把页面放在源码根目录才能打开对应文件。也可传入某个版本的 HTTPS 源码目录，例如 `https://github.com/madler/zlib/blob/v1.3.1`。绝对路径和含 `..` 的路径只显示文字。示例链接指向随附的 C 文件，本地浏览器是否定位到行号取决于其对 `#L` 锚点的支持。
 - 源码链接优先使用有效的 `line` 字段，其次使用数字地址或 `ctags --excmd=combine` 生成的组合地址中的行号。例如，`12;/^int main(void)$/` 对应 `#L12`。没有可靠行号时，链接指向文件。
 - `--resolve-sources` 与 `--embed-sources` 采用相同的路径和 16 MiB 总量限制。只对可信索引和目录启用。常驻进程按需缓存已读源码的行索引，成功重载后清空缓存。
@@ -252,4 +253,6 @@ python tests/bench_lookup.py --repeat 5 --session
 
 按 [tags 文件格式](https://docs.ctags.io/en/latest/man/tags.5.html) 和 [Ctags 客户端指南](https://docs.ctags.io/en/latest/man/ctags-client-tools.7.html) 实现。[Universal Ctags](https://github.com/universal-ctags/ctags) 用于外部对照。
 
-主要逻辑由 MoonBit 实现，示例数据随仓库提供。项目采用 [Apache-2.0](LICENSE)。
+主要逻辑由 MoonBit 实现，示例数据随仓库提供。项目代码采用 [Apache-2.0](LICENSE)。
+
+符号大小写折叠表由 [Unicode 18.0.0 CaseFolding.txt](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt) 的 C 和 F 映射生成，数据适用 [Unicode License v3](UNICODE-LICENSE.txt)。构建和运行无需联网下载数据。要复核生成结果，可将原始文件保存到仓库外，执行 `python tools/generate_casefold.py 文件路径`、`moon fmt` 和 `git diff --exit-code -- casefold_data.mbt`。脚本会先核对原始文件的 SHA-256。

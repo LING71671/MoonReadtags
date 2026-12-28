@@ -18,16 +18,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install MoonBit 1.0.0-rc1 and the matching core library
+      - name: Install MoonBit 1.0.0-rc3 and the matching core library
         working-directory: ${{ runner.temp }}
         shell: bash
         run: |
-          version='1.0.0-rc1%2B3c0520448'
+          version='1.0.0-rc3%2B59b6157b9'
           curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/$version/moonbit-linux-x86_64.tar.gz" -o moonbit.tar.gz
           curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-$version.tar.gz" -o core.tar.gz
           sha256sum --check <<'EOF'
-          113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0  moonbit.tar.gz
-          a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751  core.tar.gz
+          578dae6dfa7abb5d2a3e7c5072457daeacfeb0ae025623a987a576d43cc10e74  moonbit.tar.gz
+          29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8  core.tar.gz
           EOF
           mkdir -p "$HOME/.moon"
           tar -xzf moonbit.tar.gz -C "$HOME/.moon"
@@ -36,19 +36,20 @@ jobs:
           export PATH="$HOME/.moon/bin:$PATH"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           moon version --all
+          moonc -v 2>&1 | grep -F 'v1.0.0-rc3+59b6157b9'
           moon -C "$HOME/.moon/lib/core" bundle --warn-list -a --all
 
       - name: Check formatting and public interfaces
         run: |
           moon fmt --check
-          moon check --deny-warn
+          moon check --target all --deny-warn
           moon info
           git diff --exit-code -- '*.mbti'
 
-      - name: Test code and documentation on both backends
+      - name: Test the library on all default targets and build both CLIs
         run: |
-          moon test --target wasm --deny-warn
-          moon test --target native --deny-warn
+          moon test --target all --deny-warn
+          moon test --target all --release --deny-warn
           moon build --target wasm --deny-warn
           moon build --target native --release --deny-warn
 

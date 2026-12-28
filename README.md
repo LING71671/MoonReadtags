@@ -55,7 +55,9 @@ test "complete function names in pages" {
 
 ## 在仓库中运行命令行工具
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 后，在 [MoonReadtags 仓库](https://github.com/LING71671/MoonReadtags) 根目录运行以下命令。仓库已附带示例索引，无需安装 Ctags。已用 MoonBit `1.0.0-rc1+3c0520448` 在 Windows 和 Linux 上验证 Wasm 与原生后端。输出重定向请使用新路径。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download)，用 `moon version --all` 确认 `moonc` 至少为 `1.0.0-rc3`。CI 固定使用 `1.0.0-rc3+59b6157b9` 及同版 core。库支持 Wasm、Wasm GC、JavaScript 和 Native，命令行使用 core 的异步文件接口，支持 Wasm（默认）和 Native。
+
+在 [MoonReadtags 仓库](https://github.com/LING71671/MoonReadtags) 根目录运行以下命令。仓库已附带示例索引，无需安装 Ctags。输出重定向请使用新路径。
 
 ```sh
 moon run cmd/main -- find examples/demo.tags parse --file src/query.c
